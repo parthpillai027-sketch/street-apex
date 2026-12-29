@@ -83,7 +83,7 @@ const SAMPLE = /* glsl */ `
     s += wx.x * wy.z * texture( m, vec3( b + vec2( ox.x, oy.z ), c.z ) ) + wx.y * wy.z * texture( m, vec3( b + vec2( ox.y, oy.z ), c.z ) ) + wx.z * wy.z * texture( m, vec3( b + vec2( ox.z, oy.z ), c.z ) );
     return s / 144.;
   }
-  float sunEdge( vec3 c ) { vec2 e = abs( c.xy * 2. - 1. ); return smoothstep( .8, .97, max( e.x, e.y ) ); }
+  float sunEdge( vec3 c ) { vec2 e = abs( c.xy * 2. - 1. ); return smoothstep( .5, .97, max( e.x, e.y ) ); }
   float sunShadow() {
     vec3 a = vDirectionalShadowCoord[ 0 ].xyz, b = vDirectionalShadowCoord[ 1 ].xyz;
     float far = sunEdge( a ), s = 0.;
