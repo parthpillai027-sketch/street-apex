@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { OrbitControls } from "@react-three/drei";
+import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
 import { isCarId, type CarId } from "@apex/shared";
@@ -31,9 +31,15 @@ export function Studio() {
     <div className="fixed inset-0">
       <Canvas shadows dpr={[1, 2]} camera={{ position: q.view.pos, fov: q.view.fov, near: 0.1, far: 80 }} gl={{ toneMapping: THREE.NeutralToneMapping }} onCreated={({ camera }) => camera.layers.enable(1)}>
         <color attach="background" args={["#aeb3ba"]} />
-        <hemisphereLight args={["#ffffff", "#8a8f98", 1.9]} />
-        <directionalLight position={[-4, 8, -5]} intensity={2.4} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-4} shadow-camera-right={4} shadow-camera-top={4} shadow-camera-bottom={-4} />
-        <directionalLight position={[5, 4, 6]} intensity={0.9} />
+        <hemisphereLight args={["#ffffff", "#8a8f98", 0.35]} />
+        <directionalLight position={[-4, 8, -5]} intensity={1.7} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-4} shadow-camera-right={4} shadow-camera-top={4} shadow-camera-bottom={-4} />
+        <directionalLight position={[5, 4, 6]} intensity={0.5} />
+        <Environment resolution={256} frames={1}>
+          <color attach="background" args={["#6c727b"]} />
+          <Lightformer intensity={3} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[3, 12, 1]} />
+          <Lightformer intensity={1.6} position={[-7, 2.5, 0]} rotation-y={Math.PI / 2} scale={[10, 1.6, 1]} />
+          <Lightformer intensity={1.6} position={[7, 2.5, 0]} rotation-y={-Math.PI / 2} scale={[10, 1.6, 1]} />
+        </Environment>
         <mesh rotation-x={-Math.PI / 2} receiveShadow>
           <planeGeometry args={[60, 60]} />
           <meshStandardMaterial color="#9a9fa7" roughness={0.95} />

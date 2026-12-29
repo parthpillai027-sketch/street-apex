@@ -3,6 +3,7 @@ import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CARS, type CarId, type CarSpec, type Livery } from "@apex/shared";
+import { carMaterials } from "./carMaterials";
 import { aerofoil, box, canvasTexture, deck, loft, merge, plate, rod, tinted, type Blade, type Section } from "./geo";
 
 /** Written every frame by whoever drives the car. */
@@ -39,7 +40,7 @@ const mirror = (f: (s: 1 | -1) => THREE.BufferGeometry[]) => [...f(1), ...f(-1)]
 /** Left half of a wing, centre first, turned into a full span. */
 const span = (left: Blade[]): Blade[] => [...left.slice(1).reverse().map((b) => ({ ...b, x: -b.x, roll: -(b.roll ?? 0) })), ...left];
 
-/** Every part is one flat colour. Liveries choose the body and accent plastics. */
+/** Base colours only: body and accent from the livery. carMaterials lays graphics and grain on top. */
 function buildBody(spec: CarSpec, l: Livery) {
   const { nose, pods, fin, wing } = spec.shape;
   const tip = 1.76 + 1.18 * nose;
@@ -280,20 +281,8 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
       const g = new THREE.MeshBasicMaterial({ color: "#9fe8ff", transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending });
       return { paint: g, carbon: g, tyre: g, tail: g };
     }
-    // A little of the livery's own colour always shows, so cars stay readable under purple skies.
-    const lift = (m: THREE.MeshStandardMaterial, k: number) => {
-      m.onBeforeCompile = (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vColor.rgb*${k.toFixed(2)};`);
-      };
-      return m;
-    };
-    return {
-      paint: lift(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.42, envMapIntensity: 1.1 }), 0.26),
-      carbon: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.5 }),
-      tyre: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.75 }),
-      tail: new THREE.MeshBasicMaterial({ color: "#ff2020", toneMapped: false }),
-    };
-  }, [ghost]);
+    return carMaterials(spec, look);
+  }, [ghost, spec, look]);
   const flameMat = useMemo(
     () => new THREE.ShaderMaterial({ ...flameShader, uniforms: THREE.UniformsUtils.clone(flameShader.uniforms), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }), [],
   );
