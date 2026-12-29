@@ -7,7 +7,7 @@ const T0 = 1_000_000;
 function setup(cars: CarId[]) {
   const done: FinishedRace[] = [];
   const room = new Room("TEST", false, { changed: () => {}, finished: (r) => done.push(r) });
-  const players = cars.map((carId, i) => room.join({ id: `p${i}`, userId: `u${i}`, key: `k${i}`, name: `P${i}`, carId, livery: 0 }) as Player);
+  const players = cars.map((carId, i) => room.join({ id: `p${i}`, userId: `u${i}`, key: `k${i}`, name: `P${i}`, conn: `c${i}`, carId, livery: 0 }) as Player);
   players.slice(1).forEach((p) => room.setReady(p, true));
   return { room, players, done };
 }
@@ -94,9 +94,9 @@ test("a dropped player can reclaim the seat, then loses it after the grace perio
   room.tick(now);
   room.drop(players[0]!, now);
   assert.equal(room.snapshot().players.find((p) => p.isHost)?.id, "p1", "host passes on");
-  const back = room.join({ id: "new", userId: "u0", key: "k0", name: "P0", carId: "malabar", livery: 0 }) as Player;
+  const back = room.join({ id: "new", userId: "u0", key: "k0", name: "P0", conn: "c0", carId: "malabar", livery: 0 }) as Player;
   assert.equal(back, players[0]);
-  assert.equal(typeof room.join({ id: "x", userId: "u9", key: "k9", name: "late", carId: "malabar", livery: 0 }), "string");
+  assert.equal(typeof room.join({ id: "x", userId: "u9", key: "k9", name: "late", conn: "c9", carId: "malabar", livery: 0 }), "string");
   room.drop(players[0]!, now);
   room.tick(now + REJOIN_GRACE_MS + 1);
   assert.equal(players[0]!.run!.retired, true);

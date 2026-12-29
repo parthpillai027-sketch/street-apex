@@ -6,15 +6,15 @@ import type { NextConfig } from "next";
 const root = path.resolve(process.cwd(), "..");
 if (existsSync(path.join(root, ".env"))) process.loadEnvFile(path.join(root, ".env"));
 
-// Vercel cannot run the race server, so whatever folder it is pointed at, it gets the solo game.
-const solo = process.env.NEXT_PUBLIC_SOLO === "1" || process.env.VERCEL === "1";
+const solo = process.env.NEXT_PUBLIC_SOLO === "1";
 
 const config: NextConfig = {
   // The solo site is plain files. Pages are .tsx and API routes .ts, so this leaves the API out.
   ...(solo ? { output: "export" as const, pageExtensions: ["tsx"] } : {}),
-  transpilePackages: ["@apex/shared"],
+  transpilePackages: ["@apex/shared", "@apex/server"],
+  serverExternalPackages: ["socket.io", "pg"],
   turbopack: { root },
   outputFileTracingRoot: root,
-  env: { NEXT_PUBLIC_SOCKET_URL: process.env.NEXT_PUBLIC_SOCKET_URL ?? "", NEXT_PUBLIC_SOLO: solo ? "1" : "" },
+  env: { NEXT_PUBLIC_SOCKET_URL: process.env.NEXT_PUBLIC_SOCKET_URL ?? "", NEXT_PUBLIC_SOLO: solo ? "1" : "", NEXT_PUBLIC_VERCEL_RACES: process.env.VERCEL === "1" && !solo ? "1" : "" },
 };
 export default config;

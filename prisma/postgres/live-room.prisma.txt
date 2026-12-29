@@ -1,0 +1,11 @@
+
+/// Who is running each multiplayer room right now, and where it had got to. See server/src/link.ts.
+model LiveRoom {
+  code     String   @id
+  owner    String?
+  beat     DateTime @db.Timestamptz(3)
+  isPublic Boolean
+  joinable Boolean  @default(false)
+  players  Int      @default(0)
+  state    Json?
+}

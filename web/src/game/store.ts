@@ -4,7 +4,7 @@ import { CARS, DIFFICULTIES, TIMES_OF_DAY, isCarId, type CarId, type Difficulty,
 import type { Profile } from "@/lib/api-types";
 import { SOLO_SITE } from "@/lib/site";
 
-export type Screen = "menu" | "garage" | "leaderboard" | "multiplayer" | "solo" | "race" | "podium";
+export type Screen = "menu" | "garage" | "leaderboard" | "controls" | "multiplayer" | "solo" | "race" | "podium";
 export type Quality = "low" | "medium" | "high";
 export type Toast = { id: number; text: string; tone: "info" | "good" | "bad" };
 

@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
+import { jwtSecret } from "./secret";
 import type { User } from "@prisma/client";
 import { CAR_IDS, TRACK_ID, isCarId, type CarId } from "@apex/shared";
 import type { Profile } from "@/lib/api-types";
@@ -10,11 +11,7 @@ import { ApiError } from "./http";
 const COOKIE = "apex_session";
 const MAX_AGE = 60 * 60 * 24 * 90;
 
-function secret() {
-  const s = process.env.JWT_SECRET;
-  if (!s || s.length < 16) throw new Error("JWT_SECRET is missing or too short. Run `npm run setup`.");
-  return new TextEncoder().encode(s);
-}
+const secret = () => new TextEncoder().encode(jwtSecret());
 
 export async function startSession(req: Request, user: User) {
   const token = await new SignJWT({})

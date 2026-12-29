@@ -1,4 +1,4 @@
-// Builds the solo game as plain files in web/out, for any static host. Vercel runs this (see vercel.json).
+// Builds the solo game as plain files in web/out, for any static host.
 import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
 

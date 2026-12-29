@@ -5,6 +5,7 @@ import {
   type ClientEvents, type JoinData, type RoomSnapshot, type ServerEvents, type SnapshotCar, type TimeOfDay,
 } from "@apex/shared";
 import { api } from "@/lib/api";
+import { ON_VERCEL } from "@/lib/site";
 import type { Profile } from "@/lib/api-types";
 import { audio } from "./audio";
 import { placeOnGrid, rt } from "./runtime";
@@ -17,6 +18,10 @@ let offset = 0;
 /** true once this car's position has been reconciled with the server's for the current race */
 let resumed = false;
 let syncTimer: ReturnType<typeof setInterval> | undefined;
+let renewTimer: ReturnType<typeof setTimeout> | undefined;
+/** Vercel cuts connections at 300 s. Moving to a new one before that keeps a race seamless. */
+let renewing: S | null = null;
+const RENEW_MS = 240_000;
 
 /** A per-tab key, so a dropped tab can reclaim its seat and two tabs can race each other. */
 function tabKey() {
@@ -46,40 +51,99 @@ function url() {
   return process.env.NEXT_PUBLIC_SOCKET_URL || (process.env.NODE_ENV === "production" ? location.origin : `${location.protocol}//${location.hostname}:4000`);
 }
 
+function open(): S {
+  return io(url(), {
+    ...(ON_VERCEL ? { path: "/api/races", addTrailingSlash: false } : {}),
+    transports: ["websocket"],
+    forceNew: true,
+    reconnectionDelay: 400,
+    reconnectionDelayMax: 2500,
+    // Fetched on every attempt, so reconnects always carry a fresh token.
+    auth: (cb) => {
+      api<{ token: string }>("/api/auth/socket-token", { method: "POST" }).then(
+        ({ token }) => cb({ token, tab: tabKey() }),
+        () => cb({ token: "", tab: tabKey() }),
+      );
+    },
+  });
+}
+
+/** Makes this the connection the game plays over. */
+function adopt(s: S) {
+  const { set } = useGame.getState();
+  socket = s;
+  const online = () => {
+    set({ netStatus: "online" });
+    void syncClock(s, 6);
+    clearInterval(syncTimer);
+    syncTimer = setInterval(() => s.connected && void syncClock(s, 3), 10_000);
+    renewLater(s, RENEW_MS);
+  };
+  if (s.connected) online();
+  s.on("connect", () => {
+    online();
+    const { room } = useGame.getState();
+    if (room) void rejoin(room.code);
+  });
+  s.on("disconnect", (reason) => {
+    // Expected: the seat is moving to the new connection
+    if (s === renewing) return;
+    set({ netStatus: reason === "io client disconnect" ? "offline" : "reconnecting" });
+  });
+  s.on("room:state", onRoom);
+  s.on("race:snapshot", onSnapshot);
+}
+
+function renewLater(s: S, ms: number) {
+  clearTimeout(renewTimer);
+  if (ON_VERCEL) renewTimer = setTimeout(() => void renew(s), ms);
+}
+/** Opens a second connection, takes our seat over on it, and only then lets go of the first. */
+async function renew(old: S) {
+  const code = useGame.getState().room?.code;
+  if (old !== socket || !old.connected) return;
+  if (!code) return disconnect();
+  renewing = old;
+  const next = open();
+  const res = await new Promise<Res | null>((done) => {
+    const timer = setTimeout(() => done(null), 8000);
+    next.on("connect", () =>
+      next.emit("room:join", { ...carArgs(), code }, (r) => {
+        clearTimeout(timer);
+        done(r);
+      }),
+    );
+  });
+  renewing = null;
+  next.removeAllListeners();
+  // The server closes the old connection as the seat moves, and the game may have reconnected or left by itself since
+  const stillHere = useGame.getState().room?.code === code && (socket === old || !socket?.connected);
+  if (!res?.ok || !stillHere) {
+    next.disconnect();
+    if (socket === old && old.connected) renewLater(old, 10_000);
+    else if (socket === old && useGame.getState().room) {
+      useGame.getState().set({ netStatus: "reconnecting" });
+      old.connect();
+    }
+    return;
+  }
+  retire(old);
+  adopt(next);
+  enter(res);
+}
+function retire(s: S) {
+  s.removeAllListeners();
+  s.disconnect();
+}
+
 export async function connect(): Promise<void> {
   if (socket?.connected) return;
   const { set } = useGame.getState();
   set({ netStatus: "connecting" });
-  if (!socket) {
-    socket = io(url(), {
-      transports: ["websocket"],
-      reconnectionDelay: 400,
-      reconnectionDelayMax: 2500,
-      // Fetched on every attempt, so reconnects always carry a fresh token.
-      auth: (cb) => {
-        api<{ token: string }>("/api/auth/socket-token", { method: "POST" }).then(
-          ({ token }) => cb({ token, tab: tabKey() }),
-          () => cb({ token: "", tab: tabKey() }),
-        );
-      },
-    });
-    const s = socket;
-    s.on("connect", () => {
-      set({ netStatus: "online" });
-      void syncClock(s, 6);
-      clearInterval(syncTimer);
-      syncTimer = setInterval(() => s.connected && void syncClock(s, 3), 10_000);
-      const { room } = useGame.getState();
-      if (room) void rejoin(room.code);
-    });
-    s.on("disconnect", (reason) => {
-      set({ netStatus: reason === "io client disconnect" ? "offline" : "reconnecting" });
-    });
-    s.on("room:state", onRoom);
-    s.on("race:snapshot", onSnapshot);
-  } else socket.connect();
+  if (!socket) adopt(open());
+  else socket.connect();
 
-  const s = socket;
+  const s = socket!;
   await new Promise<void>((res, rej) => {
     const done = (e?: Error) => {
       clearTimeout(timer);
@@ -106,6 +170,7 @@ export async function connect(): Promise<void> {
 
 export function disconnect() {
   clearInterval(syncTimer);
+  clearTimeout(renewTimer);
   socket?.removeAllListeners();
   socket?.disconnect();
   socket = null;
@@ -149,6 +214,8 @@ async function rejoin(code: string) {
 
 export function leaveRoom() {
   socket?.emit("room:leave");
+  // An open connection keeps a server copy running, which counts against a free plan
+  if (ON_VERCEL) disconnect();
   rt.live = false;
   rt.remotes.clear();
   useGame.getState().set({ room: null, playerId: null, paused: false });

@@ -67,14 +67,26 @@ npm start
 
 This serves the website and the race server together on port 3000, or on `PORT` if it is set.
 
-## Put the solo game online for free with Vercel
+## Put it online for free with Vercel
 
-The solo game needs no server. `vercel.json` builds it as plain files, with settings and records kept in each player's browser. It has no names, leaderboards or multiplayer.
+Vercel runs the whole game: solo, multiplayer, names and leaderboards. It needs one free Postgres database, which Vercel can create for you.
 
 1. Sign in at [vercel.com](https://vercel.com) with GitHub, choose **Add New > Project** and import this repository.
-2. Leave the root directory as the top of the repository, change nothing else, and deploy.
+2. Set **Root Directory** to `web`, change nothing else, and deploy. This first version is the solo game.
+3. In the project, open **Storage**, create a **Neon** Postgres database on the free plan in **Singapore**, and connect it to the project.
+4. Open **Deployments**, and **Redeploy** the latest one. The build finds the database, creates the tables and turns multiplayer on.
 
-To build it yourself, run `npm run build:solo`; the site is in `web/out` and works on any static host. Run `npm run build` again before `npm start`.
+`JWT_SECRET` is optional there; without it, logins are signed with a key made from the database address.
+
+`web/vercel.json` holds the settings and `scripts/build-vercel.mjs` is the build. The free plan is for personal, non-commercial projects, and it pauses the site if the monthly allowance runs out.
+
+### How races work there
+
+Vercel runs as many copies of the server as it likes, sends each player to any of them, and closes every connection after five minutes. So each room has one copy that runs it, recorded in the database along with a checkpoint every second. Copies pass messages to each other through Postgres (`server/src/link.ts`). If the owner goes away, another copy picks the race up from the checkpoint. Browsers move to a fresh connection after four minutes, before the old one is cut.
+
+## Put the solo game on any static host
+
+`npm run build:solo` writes plain files to `web/out`, with settings and records kept in each player's browser. It has no names, leaderboards or multiplayer. Run `npm run build` again before `npm start`.
 
 ## Put the full game online with Render
 
@@ -87,9 +99,11 @@ To build it yourself, run `npm run build:solo`; the site is in `web/out` and wor
 
 Later pushes to `main` deploy by themselves. A deploy takes the game down briefly and ends any race in progress. Keep it at one instance.
 
-Any other host that runs a Dockerfile works too: set `JWT_SECRET` (32 or more random characters), and point `DATABASE_URL` at a file on a permanent disk, such as `file:/data/street-apex.db`. On Railway, attaching a volume is enough and `DATABASE_URL` can stay unset. Vercel cannot run the race server, so it only gets the solo game.
+Any other host that runs a Dockerfile works too: set `JWT_SECRET` (32 or more random characters), and point `DATABASE_URL` at a file on a permanent disk, such as `file:/data/street-apex.db`. On Railway, attaching a volume is enough and `DATABASE_URL` can stay unset.
 
 ## Controls
+
+Also in the game: choose **Controls** in the main menu.
 
 | Key | Action |
 | --- | --- |
@@ -133,7 +147,7 @@ prisma/    schema, migrations, seed
 ### Limits worth knowing
 
 - Solo laps are timed in the browser. The API rejects impossible times, but a determined cheat could still post a plausible fake. Race laps are timed by the server.
-- Rooms and rate limits live in memory, so run one copy of the game, or add a shared store such as Redis first.
+- Outside Vercel, rooms live in memory, so run one copy of the game. Rate limits are counted per copy everywhere.
 
 ## Configuration
 
@@ -148,8 +162,6 @@ All settings live in `.env` at the project root; see `.env.example`.
 | `WEB_ORIGIN` | any | Comma-separated origins allowed to open sockets, if the race server is on another address |
 | `NEXT_PUBLIC_SOCKET_URL` | same address as the page; port 4000 in development | Read at build time |
 
-### Moving to PostgreSQL
+### Changing the tables
 
-1. In `prisma/schema.prisma`, change `provider = "sqlite"` to `"postgresql"`.
-2. Set `DATABASE_URL` in `.env`.
-3. Delete `prisma/migrations` (it is SQLite-specific), then run `npx prisma migrate dev --name init`.
+The game uses SQLite, except on Vercel, where it uses Postgres. After editing `prisma/schema.prisma`, run `npm run db:migrate` for SQLite, then add the same change as a new folder in `prisma/postgres/migrations`.

@@ -1,5 +1,5 @@
 "use client";
-import { Flag, Trophy, Users, Wrench } from "lucide-react";
+import { Flag, Gamepad2, Trophy, Users, Wrench } from "lucide-react";
 import { CARS, TRACK_NAME } from "@apex/shared";
 import { useGame } from "@/game/store";
 import { SOLO_SITE } from "@/lib/site";
@@ -29,7 +29,7 @@ export function MainMenu() {
             <Users size={20} /> MULTIPLAYER
           </button>
         )}
-        <div className={`grid gap-2.5 ${SOLO_SITE ? "" : "grid-cols-2"}`}>
+        <div className="grid grid-cols-2 gap-2.5 short:gap-1.5">
           <button className="btn btn-glass rise !justify-start backdrop-blur-md" style={{ animationDelay: "160ms" }} onClick={() => go("garage")}>
             <Wrench size={18} /> GARAGE
           </button>
@@ -38,8 +38,11 @@ export function MainMenu() {
               <Trophy size={18} /> LEADERBOARD
             </button>
           )}
+          <button className={`btn btn-glass rise !justify-start backdrop-blur-md ${SOLO_SITE ? "" : "col-span-2"}`} style={{ animationDelay: "240ms" }} onClick={() => go("controls")}>
+            <Gamepad2 size={18} /> CONTROLS
+          </button>
         </div>
-        <p className="rise flex items-center gap-2 pt-2 text-sm font-medium text-bone/85 drop-shadow-[0_1px_6px_rgba(20,8,24,.9)]" style={{ animationDelay: "260ms" }}>
+        <p className="rise flex items-center gap-2 pt-2 text-sm font-medium text-bone/85 short:hidden drop-shadow-[0_1px_6px_rgba(20,8,24,.9)]" style={{ animationDelay: "260ms" }}>
           <Swatch carId={carId} livery={livery} /> {CARS[carId].name} at {TRACK_NAME}
         </p>
       </nav>

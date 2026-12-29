@@ -11,6 +11,7 @@ import { requestReset } from "@/game/Simulation";
 import { loadPrefs, useGame } from "@/game/store";
 import { adoptProfile, go, withProfile } from "./actions";
 import { AuthDialog } from "./AuthDialog";
+import { Controls } from "./Controls";
 import { Garage } from "./Garage";
 import { Hud } from "./Hud";
 import { Leaderboard } from "./Leaderboard";
@@ -96,6 +97,7 @@ export function GameApp() {
         {screen === "menu" && <MainMenu />}
         {screen === "garage" && <Garage />}
         {screen === "leaderboard" && <Leaderboard />}
+        {screen === "controls" && <Controls />}
         {screen === "multiplayer" && <Multiplayer />}
         {driving && <Hud />}
         {screen === "solo" && !paused && <SoloResults />}

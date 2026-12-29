@@ -31,14 +31,33 @@ export interface Player {
   slot: number;
   connected: boolean;
   leftAt: number;
+  /** the connection that holds this seat */
+  conn: string;
   run: Runner | null;
 }
+
+/** Who is asking for a seat. */
+export type Seat = Pick<Player, "id" | "userId" | "key" | "name" | "conn"> & JoinArgs;
 
 export interface FinishedRace {
   code: string;
   startedAt: number;
   finishedAt: number;
   entries: (RaceResultEntry & { userId: string; laps: LapTime[] })[];
+}
+
+/** Everything about a room, as plain data. */
+export interface RoomState {
+  code: string;
+  isPublic: boolean;
+  phase: RoomPhase;
+  players: Player[];
+  timeOfDay: TimeOfDay;
+  startAt: number | null;
+  hostId: string;
+  results: RaceResultEntry[] | null;
+  firstFinish: number;
+  endedAt: number;
 }
 
 export interface RoomHooks {
@@ -65,6 +84,24 @@ export class Room {
 
   constructor(readonly code: string, readonly isPublic: boolean, private hooks: RoomHooks) {}
 
+  /** Plain data to carry on from elsewhere. Pass it through JSON before using it: it shares objects with this room. */
+  save(): RoomState {
+    const { code, isPublic, phase, players, timeOfDay, startAt, hostId, results, firstFinish, endedAt } = this;
+    return { code, isPublic, phase, players, timeOfDay, startAt, hostId, results, firstFinish, endedAt };
+  }
+  static load(state: RoomState, hooks: RoomHooks): Room {
+    const room = new Room(state.code, state.isPublic, hooks);
+    room.phase = state.phase;
+    room.timeOfDay = state.timeOfDay;
+    room.startAt = state.startAt;
+    room.hostId = state.hostId;
+    room.results = state.results;
+    room.firstFinish = state.firstFinish;
+    room.endedAt = state.endedAt;
+    room.players = state.players.map((p) => ({ ...p, run: p.run && { ...p.run, tracker: Object.assign(new LapTracker(0, null), p.run.tracker) } }));
+    return room;
+  }
+
   get joinable() {
     return this.phase === "lobby" && this.players.length < MAX_PLAYERS;
   }
@@ -88,10 +125,11 @@ export class Room {
   }
 
   /** Adds a player, or gives a returning one their seat back. Returns an error string when full or busy. */
-  join(who: { id: string; userId: string; key: string; name: string } & JoinArgs): Player | string {
+  join(who: Seat): Player | string {
     const back = this.players.find((p) => p.key === who.key);
     if (back) {
       back.connected = true;
+      back.conn = who.conn;
       if (this.phase === "lobby") Object.assign(back, { carId: who.carId, livery: who.livery });
       this.hooks.changed();
       return back;
