@@ -42,7 +42,8 @@ async function syncClock(s: S, rounds: number) {
 }
 
 function url() {
-  return process.env.NEXT_PUBLIC_SOCKET_URL || `${location.protocol}//${location.hostname}:4000`;
+  // Built for real, the race server shares the page's address; in development it has its own port
+  return process.env.NEXT_PUBLIC_SOCKET_URL || (process.env.NODE_ENV === "production" ? location.origin : `${location.protocol}//${location.hostname}:4000`);
 }
 
 export async function connect(): Promise<void> {
@@ -96,7 +97,7 @@ export async function connect(): Promise<void> {
     };
     const timer = setTimeout(() => {
       disconnect();
-      done(new Error("The race server is not answering. Is it running on port 4000?"));
+      done(new Error("The race server is not answering. Try again in a moment."));
     }, 7000);
     s.on("connect", ok);
     s.on("connect_error", bad);

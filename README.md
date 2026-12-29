@@ -65,7 +65,19 @@ npm run build
 npm start
 ```
 
-This runs two processes, the website on port 3000 and the race server on port 4000, and the browser must be able to reach both. The host has to keep them running and keep the SQLite file on a permanent disk, so serverless hosts such as Vercel cannot run the whole game. Set `JWT_SECRET`, `WEB_ORIGIN` and, before building, `NEXT_PUBLIC_SOCKET_URL`.
+This serves the website and the race server together on port 3000, or on `PORT` if it is set.
+
+## Put it online with Railway
+
+The game is one app on one address, built from the `Dockerfile`. No API keys, and no separate database to set up: it uses a SQLite file on a volume.
+
+1. On [railway.com](https://railway.com), create a project from this GitHub repository.
+2. In the service's **Variables**, add `JWT_SECRET`: 32 or more random characters. `openssl rand -hex 32` makes one. Keep it private, and use a different one from your computer's.
+3. Attach a **volume** to the service with the mount path `/data`. Without one, driver names and leaderboards are lost at every deploy.
+4. In **Settings**, set the health check path to `/health`, keep it at one replica, and leave sleeping off so that rooms stay open.
+5. Under **Networking**, generate a domain, then open it.
+
+Each start brings the database up to date and adds the House drivers. A deploy ends any race in progress. Any other host that runs a Dockerfile works too: set `JWT_SECRET`, and point `DATABASE_URL` at a file on a permanent disk, such as `file:/data/street-apex.db`. Serverless hosts such as Vercel cannot run the race server.
 
 ## Controls
 
@@ -111,7 +123,7 @@ prisma/    schema, migrations, seed
 ### Limits worth knowing
 
 - Solo laps are timed in the browser. The API rejects impossible times, but a determined cheat could still post a plausible fake. Race laps are timed by the server.
-- Rooms and rate limits live in memory, so run one race server process and one web process, or add a shared store such as Redis first.
+- Rooms and rate limits live in memory, so run one copy of the game, or add a shared store such as Redis first.
 
 ## Configuration
 
@@ -121,9 +133,10 @@ All settings live in `.env` at the project root; see `.env.example`.
 | --- | --- | --- |
 | `DATABASE_URL` | `file:./dev.db` | Relative to `prisma/` |
 | `JWT_SECRET` | generated | Same value for web and race server |
-| `SOCKET_PORT` | `4000` | |
-| `WEB_ORIGIN` | any | Comma-separated origins allowed to open sockets. Set it in production. |
-| `NEXT_PUBLIC_SOCKET_URL` | page host, port 4000 | Read at build time |
+| `PORT` | `3000` | Production only: the one port for everything. Hosts set it. |
+| `SOCKET_PORT` | `4000` | Race server in development |
+| `WEB_ORIGIN` | any | Comma-separated origins allowed to open sockets, if the race server is on another address |
+| `NEXT_PUBLIC_SOCKET_URL` | same address as the page; port 4000 in development | Read at build time |
 
 ### Moving to PostgreSQL
 

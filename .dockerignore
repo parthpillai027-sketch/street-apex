@@ -1,0 +1,9 @@
+.git
+node_modules
+**/node_modules
+**/.next
+.env
+**/*.db
+**/*.db-journal
+**/*.tsbuildinfo
+.DS_Store
