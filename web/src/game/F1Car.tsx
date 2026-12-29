@@ -283,8 +283,9 @@ export interface CarHandle {
   pose: CarPose;
 }
 
-export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost?: boolean; hideDriver?: boolean; onRoad?: boolean }>(function F1Car(
-  { carId, livery, ghost = false, hideDriver = false, onRoad = false }, ref,
+/** rival: someone you race against. Keeps its rear light and underglow on when everything else is dark, so it can be seen. */
+export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost?: boolean; hideDriver?: boolean; onRoad?: boolean; rival?: boolean }>(function F1Car(
+  { carId, livery, ghost = false, hideDriver = false, onRoad = false, rival = false }, ref,
 ) {
   const spec = CARS[carId];
   const look = spec.liveries[livery] ?? spec.liveries[0];
@@ -342,8 +343,8 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
       flame.current.visible = pw > 0.02;
       flame.current.scale.set(1 + pw * 0.4, 1 + pw * 0.4, 0.4 + pw * (1.5 + Math.sin(clock.elapsedTime * 71) * 0.16));
     }
-    (mats.tail as THREE.MeshBasicMaterial).color.setRGB(p.brake ? 7 : 1.1, 0.06, 0.08).multiplyScalar(U.uPower.value || (p.brake ? 0.15 : 0.03));
-    if (under.current) under.current.opacity = p.nitro ? 0.6 : 0.16 * U.uPower.value;
+    (mats.tail as THREE.MeshBasicMaterial).color.setRGB(p.brake ? 7 : 1.1, 0.06, 0.08).multiplyScalar(U.uPower.value || (rival ? 1 : p.brake ? 0.15 : 0.03));
+    if (under.current) under.current.opacity = p.nitro ? 0.6 : rival ? 0.16 + 0.5 * (1 - U.uPower.value) : 0.16 * U.uPower.value;
   });
 
   return (

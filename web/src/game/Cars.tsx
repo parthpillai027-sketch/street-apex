@@ -126,7 +126,7 @@ function RemoteCar({ player }: { player: RoomPlayer }) {
   });
   return (
     <>
-      <F1Car ref={ref} carId={player.carId} livery={player.livery} onRoad />
+      <F1Car ref={ref} carId={player.carId} livery={player.livery} onRoad rival />
       <NameTag slot={player.slot} map={label} />
     </>
   );
@@ -140,10 +140,12 @@ function NameTag({ slot, map }: { slot: number; map: THREE.Texture }) {
     if (!s) return;
     s.visible = !!v;
     if (!v) return;
-    s.position.set(v.x, 1.95, v.z);
+    s.position.set(v.x, 1.5, v.z);
     const d = camera.position.distanceTo(s.position);
+    s.position.y += 0.03 * d;
+    // Holds its size on screen, so the name stays readable up the road
     const k = 0.05 * Math.min(120, Math.max(7, d));
-    s.scale.set(k * 5.33 * 0.32, k * 0.32, 1);
+    s.scale.set(k * 5.33, k, 1);
     s.material.opacity = d > 260 ? 0 : 1;
   });
   return (
