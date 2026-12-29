@@ -2,7 +2,7 @@
   "name": "street-apex",
   "version": "1.0.0",
   "private": true,
-  "description": "Aamchi Mumbai: Street Apex - browser street racing on Marine Drive",
+  "description": "Street Apex - browser street racing on Marine Drive",
   "workspaces": [
     "shared",
     "server",

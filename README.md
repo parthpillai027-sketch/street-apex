@@ -1,8 +1,22 @@
-# Aamchi Mumbai: Street Apex
+# Street Apex
 
-Open-wheel street racing on Marine Drive, in the browser. Three-lap solo races against computer drivers on three levels, graded S to C; and three-lap races for up to four drivers over Socket.io.
+First-person open-wheel racing on Mumbai's Marine Drive, in the browser. Race three computer drivers, or up to three friends online.
 
-Models, liveries, signs and sound are generated in code. The skies are real HDR photos and the surfaces are photographed materials, all CC0; `sources.txt` lists where every file came from. The track is clean tarmac with only the racing cars on it; `shared/src/surface.ts` gives it a few millimetres of rise and fall that the wheels follow. The street round it is planned in `web/src/game/world/street.ts` and drawn by `Crowd.tsx` with one InstancedMesh per kind of object.
+## What's in it
+
+- **Solo:** three laps against three rivals on Easy, Medium or Hard. Finish under 2:21 for an S, 2:30 for an A, 2:42 for a B.
+- **Multiplayer:** three-lap races for up to four drivers, joined by room code or invite link.
+- **Driver's-seat view** with a turning wheel and a live display, plus a chase camera.
+- **A clean track:** smooth tarmac with only the racing cars on it. City traffic stays behind the walls.
+- **Nitro**, earned by drifting, slipstreaming and passing rivals closely.
+- **Four cars** to choose in the garage, leaderboards, and three times of day.
+- Keyboard, gamepad and touch controls.
+
+No API keys or outside accounts are needed.
+
+## How it's made
+
+Models, liveries, signs and sound are generated in code. The skies are real HDR photos and the surfaces are photographed materials, all CC0; `sources.txt` lists where every file came from. `shared/src/surface.ts` gives the road a few millimetres of rise and fall that the wheels follow. The street round it is planned in `web/src/game/world/street.ts` and drawn by `Crowd.tsx` with one InstancedMesh per kind of object.
 
 ## Run it
 
@@ -51,6 +65,8 @@ npm run build
 npm start
 ```
 
+This runs two processes, the website on port 3000 and the race server on port 4000, and the browser must be able to reach both. The host has to keep them running and keep the SQLite file on a permanent disk, so serverless hosts such as Vercel cannot run the whole game. Set `JWT_SECRET`, `WEB_ORIGIN` and, before building, `NEXT_PUBLIC_SOCKET_URL`.
+
 ## Controls
 
 | Key | Action |
@@ -58,11 +74,11 @@ npm start
 | `W A S D` / arrows | Drive |
 | `Space` | Handbrake: slide to charge nitro |
 | `Shift` | Nitro |
-| Gamepad | Left stick, triggers, A nitro, X drift, Y camera, Back reset, Start pause |
-| `C` | Chase / cockpit camera |
+| `C` | Switch between driver's seat and chase camera |
 | `R` | Reset to track |
 | `Esc` or `P` | Pause |
 | `M` | Mute |
+| Gamepad | Left stick, triggers, A nitro, X drift, Y camera, Back reset, Start pause |
 
 Phones and tablets get on-screen controls.
 
