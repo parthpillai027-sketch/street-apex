@@ -282,21 +282,15 @@ export interface CarHandle {
   pose: CarPose;
 }
 
-export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost?: boolean; hideDriver?: boolean; onRoad?: boolean; mine?: boolean }>(function F1Car(
-  { carId, livery, ghost = false, hideDriver = false, onRoad = false, mine = false }, ref,
+export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; hideDriver?: boolean; onRoad?: boolean; mine?: boolean }>(function F1Car(
+  { carId, livery, hideDriver = false, onRoad = false, mine = false }, ref,
 ) {
   const spec = CARS[carId];
   const look = spec.liveries[livery] ?? spec.liveries[0];
   const geo = useMemo(() => bodyFor(spec, livery), [spec, livery]);
   const parts = useMemo(sharedParts, []);
   const ground = useMemo(() => groundPrint(geo), [geo]);
-  const mats = useMemo(() => {
-    if (ghost) {
-      const g = new THREE.MeshBasicMaterial({ color: "#9fe8ff", transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending });
-      return { paint: g, carbon: g, tyre: g, tail: g };
-    }
-    return carMaterials(spec, look);
-  }, [ghost, spec, look]);
+  const mats = useMemo(() => carMaterials(spec, look), [spec, look]);
   const flameMat = useMemo(
     () => new THREE.ShaderMaterial({ ...flameShader, uniforms: THREE.UniformsUtils.clone(flameShader.uniforms), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }), [],
   );
@@ -333,7 +327,6 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
       chassis.current.position.y = ride.heave;
       if (mine) Object.assign(rt.lean, lean.current);
     }
-    if (ghost) return;
     const u = flameMat.uniforms;
     u.uTime!.value = clock.elapsedTime;
     u.uPower!.value += ((p.nitro ? 1 : 0) - u.uPower!.value) * (1 - Math.exp(-dt * 14));
@@ -349,33 +342,29 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
   return (
     <group ref={root}>
       <group ref={chassis}>
-        <mesh geometry={geo.paint} material={mats.paint} castShadow={!ghost} />
-        <mesh geometry={geo.carbon} material={mats.carbon} castShadow={!ghost} />
+        <mesh geometry={geo.paint} material={mats.paint} castShadow />
+        <mesh geometry={geo.carbon} material={mats.carbon} castShadow />
         {!hideDriver && <mesh geometry={geo.helmet} material={mats.paint} />}
-        {!hideDriver && <mesh geometry={geo.halo} material={mats.carbon} castShadow={!ghost} />}
+        {!hideDriver && <mesh geometry={geo.halo} material={mats.carbon} castShadow />}
         {hideDriver && <Cockpit look={look} />}
-        {!ghost && <mesh geometry={geo.tail} material={mats.tail} />}
-        {!ghost && (
-          <group ref={flame} position={EXHAUST} visible={false}>
-            <mesh geometry={parts.flame} material={flameMat} />
-          </group>
-        )}
+        <mesh geometry={geo.tail} material={mats.tail} />
+        <group ref={flame} position={EXHAUST} visible={false}>
+          <mesh geometry={parts.flame} material={flameMat} />
+        </group>
       </group>
       {([[FRONT_X, FRONT_Z], [-FRONT_X, FRONT_Z], [REAR_X, REAR_Z], [-REAR_X, REAR_Z]] as const).map(([x, z], i) => (
         <group key={i} position={[x, WHEEL_R, z]} ref={(el) => void (hubs.current[i] = el)}>
-          <mesh ref={(el) => void (wheels.current[i] = el)} geometry={i < 2 ? parts.front : parts.rear} material={mats.tyre} castShadow={!ghost} />
+          <mesh ref={(el) => void (wheels.current[i] = el)} geometry={i < 2 ? parts.front : parts.rear} material={mats.tyre} castShadow />
           {i < 2 && <mesh geometry={parts.arch} material={mats.carbon} position-x={-Math.sign(x) * 0.172} scale-x={Math.sign(x)} />}
         </group>
       ))}
-      {!ghost && (
-        <group ref={shade}>
-          <mesh geometry={ground.quad} material={ground.mat} position={[ground.p.x, 0.012, ground.p.z]} scale={[ground.p.w, 1, ground.p.l]} renderOrder={1} layers={1} />
-          <mesh rotation-x={-Math.PI / 2} position={[0, 0.032, -0.3]} renderOrder={2} layers={1}>
-            <planeGeometry args={[3.6, 6.4]} />
-            <meshBasicMaterial ref={under} alphaMap={parts.shadow} color={look.glow} transparent opacity={0.16} depthWrite={false} blending={THREE.AdditiveBlending} />
-          </mesh>
-        </group>
-      )}
+      <group ref={shade}>
+        <mesh geometry={ground.quad} material={ground.mat} position={[ground.p.x, 0.012, ground.p.z]} scale={[ground.p.w, 1, ground.p.l]} renderOrder={1} layers={1} />
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.032, -0.3]} renderOrder={2} layers={1}>
+          <planeGeometry args={[3.6, 6.4]} />
+          <meshBasicMaterial ref={under} alphaMap={parts.shadow} color={look.glow} transparent opacity={0.16} depthWrite={false} blending={THREE.AdditiveBlending} />
+        </mesh>
+      </group>
     </group>
   );
 });

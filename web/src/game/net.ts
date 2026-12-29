@@ -171,7 +171,7 @@ function onRoom(room: RoomSnapshot) {
     placeOnGrid(CARS[me.carId], me.slot, true);
     rt.live = true;
     resumed = false;
-    rt.ghost = rt.ghostView = null;
+    rt.best = null;
     rt.remotes.clear();
     g.set({ screen: "race", paused: false });
   }

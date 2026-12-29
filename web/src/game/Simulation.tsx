@@ -8,7 +8,7 @@ import { audio } from "./audio";
 import { pollPad, readInput } from "./input";
 import { remotePose, sendState, serverNow } from "./net";
 import { rt } from "./runtime";
-import { showRivals, soloFrame, soloStep, startSolo } from "./solo";
+import { showRivals, soloStep, startSolo } from "./solo";
 import { field, useGame } from "./store";
 
 /** Runs before everything else each frame: physics, lap timing, networking, sound. */
@@ -98,7 +98,7 @@ export function Simulation() {
         }
       }
       sendState();
-    } else soloFrame();
+    }
 
     // Countdown: 3, 2, 1, go
     const tick = Math.ceil(-rt.clock / 1000);

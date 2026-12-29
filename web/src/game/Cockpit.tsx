@@ -97,7 +97,7 @@ export function Cockpit({ look }: { look: Livery }) {
   const v = useMemo(() => ({ hand: new THREE.Vector3(), elbow: new THREE.Vector3(), z: new THREE.Vector3(0, 0, 1) }), []);
   useFrame((_, dt) => {
     const c = rt.car;
-    // Kerbs, potholes and speed all come up through the column
+    // Speed and knocks come up through the column
     const buzz = (Math.sin(performance.now() * 0.09) * 0.012 * Math.min(1, Math.abs(c.forward) / 90) + rt.shake * Math.sin(performance.now() * 0.07) * 0.12);
     turn.current += (-c.steer * LOCK - turn.current) * (1 - Math.exp(-Math.min(dt, 0.1) * 22));
     const g = wheel.current;

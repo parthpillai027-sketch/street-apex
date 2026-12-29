@@ -14,8 +14,6 @@ export interface Ride {
   /** left side up positive */
   roll: number;
   rollV: number;
-  /** hardest upward knock since last read, m/s */
-  jolt: number;
   x: number;
   z: number;
   heading: number;
@@ -23,7 +21,7 @@ export interface Ride {
   fresh: boolean;
 }
 export const createRide = (): Ride => ({
-  wheel: [0, 0, 0, 0], fall: [0, 0, 0, 0], heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, jolt: 0, x: 0, z: 0, heading: 0, index: -1, fresh: true,
+  wheel: [0, 0, 0, 0], fall: [0, 0, 0, 0], heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, x: 0, z: 0, heading: 0, index: -1, fresh: true,
 });
 
 const RADIUS = 0.36;
@@ -38,7 +36,7 @@ const DROOP = 320;
 const BODY = 44;
 const DAMPING = 0.26;
 
-/** Lowest a round tyre can sit here: a hole narrower than the wheel only lets it in part way. */
+/** Lowest a round tyre can sit here. */
 export function contactHeight(s: number, lateral: number, along: number, across: number, half: number) {
   let top = -Infinity;
   for (const [d, lift] of REACH)
@@ -71,7 +69,6 @@ export function stepRide(r: Ride, x: number, z: number, heading: number, dt: num
         r.wheel[k] = ground;
         r.fall[k] = 0;
       } else if (ground >= was) {
-        if (h > 0) r.jolt = Math.max(r.jolt, Math.min(8, (ground - was) / h));
         r.wheel[k] = ground;
         r.fall[k] = 0;
       } else {

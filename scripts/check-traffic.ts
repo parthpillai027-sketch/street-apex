@@ -8,10 +8,10 @@
  *  4. Different loops never share ground: the widest vehicle on each is swept round it against the others and
  *     against everything parked. Time does not come into it.
  *  5. As a cross-check, half an hour of real traffic is played through and tested pair by pair.
- *  6. Race cars stay on their side of the barrier, and crashes never push one car into another or into a taxi.
+ *  6. Race cars stay on their side of the barrier, and crashes never push one car into another.
  */
 import * as THREE from "three";
-import { CARS, CAR_BOX, NO_INPUT, OBSTACLES, PHYSICS_DT, autopilot, collideWithCar, createCar, gridSlot, projectToTrack, stepCar, trackPoint, type CarState } from "../shared/src/index";
+import { CARS, CAR_BOX, NO_INPUT, PHYSICS_DT, autopilot, collideWithCar, createCar, gridSlot, projectToTrack, stepCar, trackPoint, type CarState } from "../shared/src/index";
 import { model } from "../web/src/game/world/models";
 import { LOOPS, Plan, SIZE, along, footprint, gap, getStreet, poseAt, type Rect, type VehicleKind } from "../web/src/game/world/street";
 
@@ -126,7 +126,6 @@ for (const s of swept) for (let i = 0; i < s.length; i += 2) {
   toTrack = Math.min(toTrack, Math.abs(p.lateral) - q.hw - reach);
 }
 for (const p of parked) {
-  if (OBSTACLES.some((o) => o.x === p.x && o.z === p.z)) continue;
   const q = projectToTrack(p.x, p.z);
   const turn = p.ry! - Math.atan2(q.tx, q.tz);
   toTrack = Math.min(toTrack, Math.abs(q.lateral) - (SIZE[p.kind][1] / 2) * Math.abs(Math.sin(turn)) - (SIZE[p.kind][0] / 2) * Math.abs(Math.cos(turn)) - reach);
@@ -158,19 +157,5 @@ for (let k = 0; k < 10; k++) {
 }
 run([0, 1, 2, 3].map((i) => { const g = gridSlot(i); return createCar(g.x, g.z, g.heading); }), 40, true);
 report("race cars against each other", crash > -0.02, `30 staged crashes and a four-car race, closest ${cm(crash)}`);
-
-let taxi = Infinity;
-for (const o of OBSTACLES) for (let k = 0; k < 30; k++) {
-  const p = trackPoint(o.s - 14 + (k % 5) * 4, Math.sign(o.lateral) * (k % 6) * 1.2);
-  const c = createCar(p.x, p.z, Math.atan2(o.x - p.x, o.z - p.z) + ((k % 3) - 1) * 0.12);
-  c.forward = 10 + k * 2;
-  c.vx = Math.sin(c.heading) * c.forward;
-  c.vz = Math.cos(c.heading) * c.forward;
-  for (let i = 0; i < 200; i++) {
-    stepCar(c, NO_INPUT, CARS.malabar, PHYSICS_DT);
-    taxi = Math.min(taxi, gap(car(c), footprint("taxi", { x: o.x, z: o.z, ry: o.heading })));
-  }
-}
-report("race cars against parked taxis", taxi > -0.02, `${OBSTACLES.length * 30} rams, closest ${cm(taxi)}`);
 
 process.exit(failed ? 1 : 0);

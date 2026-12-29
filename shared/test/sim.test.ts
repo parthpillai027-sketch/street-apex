@@ -95,7 +95,7 @@ test("handbrake drift slides and charges nitro; nitro raises top speed", () => {
   c.vz = Math.cos(c.heading) * 50;
   let maxSlip = 0;
   for (let i = 0; i < 60; i++) {
-    stepCar(c, { ...NO_INPUT, throttle: 1, steer: -1, handbrake: true }, spec, PHYSICS_DT, false);
+    stepCar(c, { ...NO_INPUT, throttle: 1, steer: -1, handbrake: true }, spec, PHYSICS_DT);
     maxSlip = Math.max(maxSlip, Math.abs(c.slip));
   }
   assert.ok(c.drifting && maxSlip > 8, `slip ${maxSlip}`);

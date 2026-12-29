@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CARS, CAR_BOX, DIFFICULTIES, LapTracker, OBSTACLES, PHYSICS_DT, PLAYER_SLOT, RACE_LAPS, WALL_AT, autopilot, collideWithCar, createCar, createRivals, deltaS, finishTime,
+  CARS, CAR_BOX, DIFFICULTIES, LapTracker, PHYSICS_DT, PLAYER_SLOT, RACE_LAPS, WALL_AT, autopilot, collideWithCar, createCar, createRivals, deltaS, finishTime,
   formatLap, gradeFor, gridSlot, pushClear, resetToTrack, stepCar, stepRivals, trackPoint, type CarInput, type CarState, type Difficulty,
 } from "../src/index";
 
@@ -62,7 +62,7 @@ test("rivals start ahead of the player and get past one who has stopped", () => 
 test("nothing on the road can hold a car that keeps its foot down", () => {
   const gas: CarInput = { throttle: 1, brake: 0, steer: 0, handbrake: false, nitro: false };
   let worst = 0;
-  const spots = [...Array(60)].flatMap((_, k) => [1, -1].map((side) => ({ s: k * 60, side }))).concat(OBSTACLES.flatMap((o) => [-22, -12, -5, 0].map((d) => ({ s: o.s + d, side: Math.sign(o.lateral) }))));
+  const spots = [...Array(60)].flatMap((_, k) => [1, -1].map((side) => ({ s: k * 60, side })));
   for (const { s, side } of spots) {
     const p = trackPoint(s, side * 7);
     const c = createCar(p.x, p.z, p.heading + (side * Math.PI) / 2);
@@ -74,18 +74,6 @@ test("nothing on the road can hold a car that keeps its foot down", () => {
     worst = Math.max(worst, t);
   }
   assert.ok(worst < 5, `held for ${worst.toFixed(1)} s`);
-  for (const o of OBSTACLES) {
-    const p = trackPoint(o.s - 60, o.lateral);
-    const c = createCar(p.x, p.z, p.heading);
-    c.vx = p.tx * 60;
-    c.vz = p.tz * 60;
-    let slowest = 60;
-    for (let i = 0; i < 480; i++) {
-      stepCar(c, gas, CARS.malabar, PHYSICS_DT);
-      slowest = Math.min(slowest, c.forward);
-    }
-    assert.ok(slowest > 25, `a parked taxi took a car from 60 to ${slowest.toFixed(0)} m/s`);
-  }
 });
 
 test("a reset never lands on another car", () => {

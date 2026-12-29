@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { OBSTACLES, TRACK_LENGTH, trackPoint, wallAt } from "@apex/shared";
+import { TRACK_LENGTH, trackPoint } from "@apex/shared";
 import { U, useAtmosphere } from "../atmosphere";
 import { chrome, surface, withSurface } from "../pbr";
 import { Instances } from "../Instances";
@@ -155,19 +155,6 @@ export function Palms() {
       <Instances geometry={geo.trunk} material={bark} places={places} castShadow />
       <Instances geometry={geo.crown} material={mat} places={places} castShadow />
     </>
-  );
-}
-
-/** The abandoned taxis on the track are drawn with the other vehicles; these are the cones ahead of them. */
-export function Cones() {
-  // Hazard cones ahead of each taxi that intrudes on the road
-  const cone = useMemo(() => merge([
-    tinted(new THREE.ConeGeometry(0.19, 0.62, 12).translate(0, 0.34, 0), (_x, y) => new THREE.Color(y > 0.24 && y < 0.42 ? "#ffffff" : "#ff5a14")), box(0.44, 0.04, 0.44, 0, 0.02, 0, "#ff5a14"),
-  ]), []);
-  const cones = useMemo(() => OBSTACLES.flatMap((o) => [7.5, 11.5, 15.5, 19.5].map((d): Place => at(o.s - d, Math.sign(o.lateral) * (wallAt(o.s - d, Math.sign(o.lateral)).at + 0.35)))), []);
-  const coneMat = useMemo(() => surface("rubber", { metres: 0.5, bump: 0.6 }, { emissive: "#ff5a14", emissiveIntensity: 0.12 }), []);
-  return (
-    <Instances geometry={cone} material={coneMat} places={cones} castShadow />
   );
 }
 

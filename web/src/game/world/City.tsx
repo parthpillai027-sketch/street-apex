@@ -359,7 +359,7 @@ function Skyline({ facade }: { facade: THREE.Material }) {
 export function Land() {
   const land = useMemo(() => {
     const pts = coastline().map(([x, z]) => new THREE.Vector2(x, -z));
-    // Nothing under the road: potholes go deeper than this
+    // Nothing under the road, which dips a few millimetres below this
     const loop = (lateral: number) => Array.from({ length: Math.ceil(TRACK_LENGTH / 6) }, (_, i) => {
       const p = trackPoint(i * 6, lateral);
       return new THREE.Vector2(p.x, -p.z);

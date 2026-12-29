@@ -1,4 +1,4 @@
-import { OBSTACLES, TRACK, TRACK_LENGTH, trackPoint } from "@apex/shared";
+import { TRACK, TRACK_LENGTH, trackPoint } from "@apex/shared";
 import { rng, type Place } from "../geo";
 import { COAST, METRO, clearance, inRange } from "./layout";
 
@@ -412,8 +412,6 @@ function layStreet() {
     parked.push({ ...p, kind, scale, ...vary(paintFor(kind, r)) });
     return true;
   };
-
-  for (const o of OBSTACLES) parked.push({ x: o.x, z: o.z, ry: o.heading, kind: "taxi", scale: 1, color: "#ffffff", dirt: 0.5, seed: 0.3 });
 
   /** One side of one street: poles and wires, trees, a parked row, stalls, then people in what is left. */
   const dress = (from: number, to: number, side: number, kerb: number, foot: number, front: number) => {

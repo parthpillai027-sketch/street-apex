@@ -166,7 +166,7 @@ export function Loading() {
   return (
     <div aria-hidden={ready} className={`absolute inset-0 z-60 grid place-items-center bg-ink transition-opacity duration-700 ${ready ? "pointer-events-none opacity-0" : ""}`}>
       <div className="text-center" role="status">
-        <p className="font-sign text-5xl text-taxi">आमची मुंबई</p>
+        <p className="text-7xl font-black italic uppercase leading-[0.82] tracking-[-0.015em] [font-stretch:58%]">Street Apex</p>
         <div className="relative mx-auto mt-6 w-64 overflow-hidden rounded-[2px]"><div className="taxi-strip" /><div className="absolute inset-y-0 w-1/3 bg-ink/70 [animation:sweep_1.3s_ease-in-out_infinite]" /></div>
         <p className="mt-4 text-haze">Clearing the road…</p>
       </div>

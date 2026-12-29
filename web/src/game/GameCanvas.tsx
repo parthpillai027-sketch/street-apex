@@ -5,14 +5,14 @@ import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postp
 import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import { CameraRig } from "./CameraRig";
-import { GhostCar, PlayerCar, Podium, RemoteCars, ShowcaseCar } from "./Cars";
+import { PlayerCar, Podium, RemoteCars, ShowcaseCar } from "./Cars";
 import { Effects, clearEffects } from "./Effects";
 import { Simulation } from "./Simulation";
 import { autopilot, createCar, trackPoint } from "@apex/shared";
 import { rt } from "./runtime";
 import { useGame, type Quality } from "./store";
 import { City, Land } from "./world/City";
-import { Cones, Gantry, Lamps, Metro, Mist, Neon, Palms, Street } from "./world/Props";
+import { Gantry, Lamps, Metro, Mist, Neon, Palms, Street } from "./world/Props";
 import { Crowd } from "./world/Crowd";
 import { Road } from "./world/Road";
 import { Sea } from "./world/Sea";
@@ -54,7 +54,6 @@ function World() {
       <Lamps />
       <Palms />
       <Crowd />
-      <Cones />
       <Metro />
       <Neon />
       <Gantry />
@@ -73,19 +72,12 @@ function Actors() {
     <>
       {driving && <PlayerCar />}
       {driving && <RemoteCars />}
-      {screen === "solo" && <GhostKeyed />}
       {screen === "podium" && <Podium />}
       {!driving && screen !== "podium" && <ShowcaseCar />}
       <Effects />
     </>
   );
 }
-/** Remounts when a new best lap changes the ghost's car. */
-function GhostKeyed() {
-  const laps = useGame((s) => s.soloLaps.length);
-  return <GhostCar key={`${laps}-${rt.ghost?.carId}-${rt.ghost?.livery}`} />;
-}
-
 function Post() {
   const quality = useGame((s) => s.quality);
   if (quality === "low") return null;

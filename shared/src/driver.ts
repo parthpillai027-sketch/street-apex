@@ -1,6 +1,6 @@
 import type { CarSpec } from "./cars";
 import { ROAD_ASSIST, maxLateralAccel, wrapAngle, type CarInput, type CarState } from "./physics";
-import { deltaS, OBSTACLES, trackPoint } from "./track";
+import { trackPoint } from "./track";
 
 /**
  * Autopilot. Drives the menu demo, brings cars home after the flag, and
@@ -12,11 +12,7 @@ export function autopilot(c: CarState, spec: CarSpec, opts: { pace?: number; lat
 
   // Work from the direction of travel: in a corner the nose points inside it.
   const course = c.forward > 5 ? Math.atan2(c.vx, c.vz) : c.heading;
-  let lane = opts.lateral ?? 0;
-  for (const o of OBSTACLES) {
-    const d = deltaS(c.s, o.s);
-    if (d > -6 && d < 70 && Math.abs(lane - o.lateral) < 4) lane = o.lateral - Math.sign(o.lateral) * 4.5;
-  }
+  const lane = opts.lateral ?? 0;
   const aim = trackPoint(c.s + 8 + v * 0.32, lane);
   const err = wrapAngle(Math.atan2(aim.x - c.x, aim.z - c.z) - course);
 

@@ -2,10 +2,8 @@ import { CARS, FLAG_BRAKE, FLAG_DRIFT, FLAG_NITRO, PLAYER_SLOT, RACE_LAPS, Remot
 import { api } from "@/lib/api";
 import type { LapSaved, Profile } from "@/lib/api-types";
 import { audio } from "./audio";
-import { GHOST_STEP, ghostAt, loadGhost, placeOnGrid, rt, saveGhost } from "./runtime";
+import { loadBest, placeOnGrid, rt, saveBest } from "./runtime";
 import { useGame, type SoloRow } from "./store";
-
-let recording: number[] = [];
 
 /** House drivers from the leaderboard, in grid order */
 const NAMES = ["Tai_Turbo", "Signal_Tod", "Cutting_Chai"];
@@ -15,13 +13,11 @@ export function startSolo() {
   placeOnGrid(CARS[carId], PLAYER_SLOT, false);
   rt.clock = -3000;
   rt.live = true;
-  rt.ghost = loadGhost();
-  rt.ghostView = null;
+  rt.best = loadBest();
   rt.remotes.clear();
   rt.rivals = createRivals(difficulty, 1 + Math.floor(Math.random() * 1e6));
   for (const r of rt.rivals) rt.remotes.set(r.slot, { slot: r.slot, buffer: new RemoteBuffer(), view: null, info: null });
   showRivals(1);
-  recording = [];
   useGame.getState().set({
     soloLaps: [], soloResult: null, paused: false,
     rivals: rt.rivals.map((r) => ({
@@ -54,18 +50,9 @@ export function soloStep(events: LapEvent[]) {
     else {
       rt.events.push(e);
       finishLap(e);
-      recording = [];
       if (e.lap === RACE_LAPS) return finishRace();
     }
   }
-  if (rt.tracker.timing) {
-    const ms = rt.tracker.currentLapMs(rt.clock);
-    if (ms >= (recording.length / 3) * GHOST_STEP) recording.push(+rt.car.x.toFixed(2), +rt.car.z.toFixed(2), +rt.car.heading.toFixed(3));
-  }
-}
-
-export function soloFrame() {
-  rt.ghostView = rt.ghost && rt.tracker.timing && !rt.finished ? ghostAt(rt.ghost, rt.tracker.currentLapMs(rt.clock)) : null;
 }
 
 const RECORDS = "apex-solo-records-v1";
@@ -105,13 +92,13 @@ function finishRace() {
 }
 
 function finishLap(e: Extract<LapEvent, { type: "lap" }>) {
-  const { carId, livery, soloLaps, set, toast } = useGame.getState();
+  const { carId, soloLaps, set, toast } = useGame.getState();
   set({ soloLaps: [...soloLaps, e.time] });
-  const better = !rt.ghost || e.time.lapMs < rt.ghost.lapMs;
+  const better = !rt.best || e.time.lapMs < rt.best.lapMs;
   audio.chime(better);
   if (better) {
-    rt.ghost = { lapMs: e.time.lapMs, sectors: e.time.sectors, carId, livery, frames: recording };
-    saveGhost(rt.ghost);
+    rt.best = { lapMs: e.time.lapMs, sectors: e.time.sectors };
+    saveBest(rt.best);
   }
   void api<LapSaved>("/api/laps", { method: "POST", body: { carId, lapMs: e.time.lapMs, sectors: e.time.sectors } }).then(
     (r) => {

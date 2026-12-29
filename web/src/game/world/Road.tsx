@@ -5,11 +5,10 @@ import * as THREE from "three";
 import { TRACK_LENGTH, WALL_AT } from "@apex/shared";
 import { U, useAtmosphere } from "../atmosphere";
 import { useGame } from "../store";
-import { damageTexture, roadChunks } from "./roadMesh";
+import { roadChunks } from "./roadMesh";
 import { PBR_GLSL, lite, surface, surfaceMaps } from "../pbr";
 import { NOISE } from "./glsl";
 import { sweep } from "../geo";
-import { Stones } from "./Stones";
 
 const R = {
   uReflect: { value: null as THREE.Texture | null },
@@ -18,82 +17,22 @@ const R = {
   uLen: { value: TRACK_LENGTH },
 };
 
-const gravelUniforms = () => {
-  const g = surfaceMaps("gravel");
-  return { uGravC: g.uPbrC, uGravN: g.uPbrN, uGravA: g.uPbrA, uDamage: { value: damageTexture() }, uLight: U.uLight };
-};
-
-/** Map texel: height (of full depth), slope along u and v, openness to the sky. vMap turns road axes into map axes. */
-const HOLE_HEAD = /* glsl */ `
-precision highp sampler2DArray;
-uniform sampler2DArray uDamage; uniform sampler2D uGravC,uGravN,uGravA; uniform vec3 uLight;
-varying vec4 vHole,vMap; varying vec2 vDir;
-vec3 holeN; float exposed,holeAo,holeSun;
-float holeAt(vec2 q){ return textureLod(uDamage,vec3(q*.5+.5,floor(vHole.z+.5)),0.).r*vHole.w*step(max(abs(q.x),abs(q.y)),1.); }
-`;
-const HOLE_COLOUR = /* glsl */ `
-{
-  float layer=floor(vHole.z+.5); vec2 q=vHole.xy;
-  float on=step(max(abs(q.x),abs(q.y)),1.);
-  vec4 H=texture(uDamage,vec3(q*.5+.5,layer))*on; H.a=mix(1.,H.a,on);
-  float h=H.r*vHole.w;
-  vec2 g=H.gb*vHole.w; float gs=g.x*vMap.x+g.y*vMap.z, gl2=g.x*vMap.y+g.y*vMap.w;
-  vec3 T=vec3(vDir.x,0.,vDir.y), L=vec3(vDir.y,0.,-vDir.x);
-  holeN=normalize(vec3(0.,1.,0.)-T*gs-L*gl2);
-  holeAo=H.a;
-  // March towards the sun through the height map: the near wall shades the floor, the far wall catches the light
-  vec3 sun=uLight;
-  vec2 flat2=vec2(dot(sun,T),dot(sun,L)); float run=length(flat2); flat2/=max(run,1e-4);
-  float rise=sun.y/max(run,1e-4);
-  vec2 dq=vec2(flat2.x*vMap.x+flat2.y*vMap.y,flat2.x*vMap.z+flat2.y*vMap.w);
-  float far=clamp((.012-h)/rise,0.,1.1); holeSun=1.;
-  if(uPbrLite<.5&&far>.02) for(int i=1;i<=14;i++){
-    float t=far*pow(float(i)/14.,1.4);
-    holeSun=min(holeSun,1.-smoothstep(.0,.012+t*.035,holeAt(q+dq*t)-h-t*rise));
-  }
-  float hole=step(layer,5.5);
-  // Base course shows below the tar; the tar itself is a dark band at the top of the wall
-  exposed=hole*smoothstep(.02,.034,-h);
-  // Seen from above on the floor and from the side on the walls, so nothing smears down them
-  vec2 guv=vWp.xz*1.1; vec3 side=vec3(vWp.x,vWp.y+h,vWp.z)*1.1;
-  vec3 w3=abs(holeN); w3=w3*w3*w3; w3/=w3.x+w3.y+w3.z;
-  vec3 gc=texture2D(uGravC,guv).rgb*w3.y+texture2D(uGravC,side.zy).rgb*w3.x+texture2D(uGravC,side.xy).rgb*w3.z;
-  float gl=dot(gc,vec3(.3,.5,.2)); gc=mix(vec3(gl),gc,.25)*vec3(1.12,1.,.86); gc*=.55+gl*3.2;
-  vec3 cut=vec3(.022,.021,.022)*(.7+.6*dot(stone,vec3(.333)));
-  c=mix(c,cut,smoothstep(.004,.012,-h)*mix(.8,1.,hole));
-  c=mix(c,gc,exposed);
-  // Fresh tar in the patches
-  float tar=step(9.5,layer)*smoothstep(.002,.007,h);
-  c=mix(c,vec3(.026,.026,.029)*(.6+.4*stone),tar*.9);
-  float gone=max(smoothstep(.003,.009,-h),tar);
-  paintMask*=1.-gone; wet*=1.-gone;
-  pbrN=mix(pbrN,(texture2D(uGravN,guv).xyz*2.-1.)*vec3(1.8*w3.y,1.8*w3.y,1.),exposed); pbrA=mix(pbrA,texture2D(uGravA,guv).rgb,exposed);
-  pbrA.g=mix(pbrA.g,.62,tar);
-}`;
-/** Headlights still reach in at night, so the sun's shadow counts for less as the lamps come up. */
-const HOLE_LIGHT = /* glsl */ `
-  { float k=mix(1.,holeSun,1.-.5*min(uLamps,1.)); reflectedLight.directDiffuse*=k; reflectedLight.directSpecular*=k;
-    reflectedLight.indirectDiffuse*=holeAo; reflectedLight.indirectSpecular*=holeAo; }`;
-
 /**
  * Wet asphalt with painted markings, all analytic so it stays sharp at any distance.
- * The broken version is for cells with damage in them: the mesh is already pushed into shape there,
- * and the same height map gives per-pixel slopes, the shadow a hole casts into itself, and what is exposed.
  */
-function roadMaterial(broken: boolean) {
+function roadMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6, metalness: 0, envMapIntensity: 0.14 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, R, surfaceMaps("asphalt"), broken ? gravelUniforms() : {}, { uTime: U.uTime, uLamps: U.uLamps });
+    Object.assign(sh.uniforms, R, surfaceMaps("asphalt"), { uTime: U.uTime, uLamps: U.uLamps });
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", `#include <common>\nattribute vec3 aRoad; varying vec3 vRoad;\n${broken ? "attribute vec4 aHole,aMap; attribute vec2 aDir; varying vec4 vHole,vMap; varying vec2 vDir;" : ""}\n varying vec3 vWp; uniform mat4 uReflectMatrix; varying vec4 vRefl;`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvRoad=aRoad; vWp=(modelMatrix*vec4(position,1.)).xyz; vRefl=uReflectMatrix*vec4(vWp,1.);${broken ? "vHole=aHole; vMap=aMap; vDir=aDir;" : ""}`);
+      .replace("#include <common>", `#include <common>\nattribute vec3 aRoad; varying vec3 vRoad;\nvarying vec3 vWp; uniform mat4 uReflectMatrix; varying vec4 vRefl;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvRoad=aRoad; vWp=(modelMatrix*vec4(position,1.)).xyz; vRefl=uReflectMatrix*vec4(vWp,1.);`);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
       ${NOISE}${PBR_GLSL}
       varying vec3 vRoad; varying vec3 vWp; varying vec4 vRefl;
       uniform sampler2D uReflect; uniform float uReflectOn,uTime,uLen,uLamps;
       float wet; float paintMask;
-      ${broken ? HOLE_HEAD : ""}
       float line(float x,float c,float w){ float a=fwidth(x)*.75; return 1.-smoothstep(w*.5-a,w*.5+a,abs(x-c)); }
       float band(float x,float a0,float a1){ float a=fwidth(x)*.75; return smoothstep(a0-a,a0+a,x)*(1.-smoothstep(a1-a,a1+a,x)); }
       `)
@@ -114,10 +53,8 @@ function roadMaterial(broken: boolean) {
         float grain=clamp(dot(stone,vec3(.333))*.5,0.,1.);
         float patchy=fbm(vWp.xz*.09);
         vec3 c=mix(vec3(.052,.052,.056),vec3(.112,.108,.109),patchy)*stone;
-        // Rubbered-in racing groove and the odd repaired trench
+        // Rubbered-in racing groove
         c*=1.-.34*exp(-pow(abs(al-3.6)/1.5,2.));
-        float seam=line(mod(s,57.),28.,.07)*step(.45,hash21(vec2(floor(s/57.),3.)));
-        c*=1.-.5*seam;
         // Puddles sit in the lows and towards the gutters
         float low=fbm(vWp.xz*.055+7.)+.13*smoothstep(4.,11.,al);
         wet=smoothstep(.58,.70,low);
@@ -150,15 +87,13 @@ function roadMaterial(broken: boolean) {
         }
         // Grime and lost light where the barrier meets the tar
         c*=1.-.55*exp(-max(13.2-al,0.)/.32);
-        ${broken ? HOLE_COLOUR : ""}
         diffuseColor.rgb=c;
       }`)
       .replace("#include <roughnessmap_fragment>", `float roughnessFactor=mix(pbrA.g*mix(.95,.72,vnoise(vWp.xz*1.7)),.07,wet);
         roughnessFactor=mix(roughnessFactor,.55,paintMask*.6*(1.-wet));`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-      ${broken ? "normal=normalize((viewMatrix*vec4(holeN,0.)).xyz);" : ""}
       normal=pbrBend(-vViewPosition,normal,(1.-wet)*(1.-paintMask*.5));`)
-      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=pbrA.r;" + (broken ? HOLE_LIGHT : ""))
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=pbrA.r;")
       .replace("#include <opaque_fragment>", `
       if(uReflectOn>.5){
         vec2 uv=vRefl.xy/vRefl.w;
@@ -172,12 +107,12 @@ function roadMaterial(broken: boolean) {
         acc/=w;
         vec3 vd=normalize(cameraPosition-vWp);
         float fr=pow(1.-clamp(vd.y,0.,1.),3.5);
-        float amt=mix(.36,.85,wet)*(.07+.93*fr)*(1.-paintMask*.5)${broken ? "*(1.-exposed)*holeAo" : ""};
+        float amt=mix(.36,.85,wet)*(.07+.93*fr)*(1.-paintMask*.5);
         outgoingLight=outgoingLight*(1.-amt*.55)+acc*amt;
       }
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `road|${broken}`;
+  m.customProgramCacheKey = () => "road";
   return m;
 }
 
@@ -233,7 +168,7 @@ function useReflection(enabled: boolean) {
 export function Road() {
   const quality = useGame((s) => s.quality);
   const chunks = useMemo(roadChunks, []);
-  const mats = useMemo(() => ({ sound: roadMaterial(false), broken: roadMaterial(true) }), []);
+  const tarmac = useMemo(roadMaterial, []);
   useReflection(quality === "high");
 
   const walls = useMemo(() => {
@@ -259,12 +194,8 @@ export function Road() {
     <>
       {/* Layer 1: the mirror camera only sees layer 0, so the road never reflects itself. */}
       {chunks.map((c, i) => (
-        <group key={i}>
-          <mesh geometry={c.sound} material={mats.sound} receiveShadow layers={1} />
-          {c.broken && <mesh geometry={c.broken} material={mats.broken} receiveShadow layers={1} />}
-        </group>
+        <mesh key={i} geometry={c} material={tarmac} receiveShadow layers={1} />
       ))}
-      <Stones />
       {walls.map((g, i) => (
         <mesh key={i} geometry={g} material={wall} receiveShadow castShadow />
       ))}

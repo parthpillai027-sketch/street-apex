@@ -70,7 +70,7 @@ function Timing({ race }: { race: boolean }) {
     if (solo.current) solo.current.textContent = `Lap ${formatLap(rt.finished ? 0 : rt.tracker.currentLapMs(rt.clock))}`;
     if (lap.current) lap.current.textContent = rt.finished ? "Finished" : `Lap ${Math.min(RACE_LAPS, rt.tracker.lap)}/${RACE_LAPS}`;
     for (const e of rt.events.splice(0)) {
-      const ref = rt.ghost?.sectors;
+      const ref = rt.best?.sectors;
       if (e.type === "sector") {
         const d = !race && ref ? e.ms - ref[e.index]! : null;
         setSectors((s) => [...(e.index === 0 ? [] : s), { ms: e.ms, good: d === null ? null : d <= 0 }]);
@@ -115,7 +115,6 @@ function Minimap() {
   const livery = useGame((s) => s.livery);
   const dots = useRef(new Map<number, SVGCircleElement>());
   const me = useRef<SVGGElement>(null);
-  const ghost = useRef<SVGCircleElement>(null);
   useRaf(() => {
     me.current?.setAttribute("transform", `translate(${rt.view.x} ${rt.view.z}) rotate(${180 - (rt.view.heading * 180) / Math.PI})`);
     dots.current.forEach((el, s) => {
@@ -126,20 +125,12 @@ function Minimap() {
       }
       el.style.opacity = v ? "1" : "0";
     });
-    if (ghost.current) {
-      ghost.current.style.opacity = rt.ghostView ? "0.6" : "0";
-      if (rt.ghostView) {
-        ghost.current.setAttribute("cx", String(rt.ghostView.x));
-        ghost.current.setAttribute("cy", String(rt.ghostView.z));
-      }
-    }
   });
   return (
     <svg viewBox={box.join(" ")} className="absolute right-3 top-3 h-[24vh] max-h-60 min-h-32 drop-shadow-[0_2px_8px_rgba(12,5,18,.7)] md:right-6 md:top-6 md:h-[34vh]" role="img" aria-label="Track map">
       <path d={d} fill="rgba(20,13,28,.35)" stroke="rgba(20,13,28,.65)" strokeWidth={44} strokeLinejoin="round" />
       <path d={d} fill="none" stroke="#fff4e2" strokeWidth={17} strokeLinejoin="round" />
       <path d={start} stroke="#ffc61a" strokeWidth={14} />
-      <circle ref={ghost} r={34} fill="#9fe8ff" opacity={0} />
       {players.filter((p) => p.id !== playerId).map((p) => (
         <circle key={p.slot} ref={(el) => void (el ? dots.current.set(p.slot, el) : dots.current.delete(p.slot))} r={42} fill={CARS[p.carId].liveries[p.livery]!.glow} stroke="#140d1c" strokeWidth={9} />
       ))}

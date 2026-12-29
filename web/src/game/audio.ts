@@ -215,15 +215,6 @@ class GameAudio {
   fanfare() {
     [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i === 5 ? 0.9 : 0.2, "sawtooth", 0.09, i * 0.13));
   }
-  private lastPothole = 0;
-  /** Suspension thump and a rattle of loose stones */
-  pothole(jolt: number) {
-    if (!this.ctx || this.ctx.currentTime - this.lastPothole < 0.11) return;
-    this.lastPothole = this.ctx.currentTime;
-    const p = Math.min(1, jolt / 7);
-    this.tone(74, 0.13, "sine", 0.12 + 0.34 * p, 0, 34);
-    this.tone(210, 0.05, "triangle", 0.03 + 0.07 * p, 0.02, 90);
-  }
   thud(power: number) {
     if (!this.ctx) return;
     const p = Math.min(1, power / 26);

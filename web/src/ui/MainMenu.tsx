@@ -11,9 +11,8 @@ export function MainMenu() {
   return (
     <div className="absolute inset-0 flex flex-col justify-between p-5 md:justify-center md:p-14 short:p-5">
       <h1 className="rise w-fit pt-14 md:pt-0">
-        <span className="block font-sign text-[clamp(1.7rem,3.1vw,2.9rem)] leading-none text-taxi drop-shadow-[0_2px_14px_rgba(20,8,24,.55)]">आमची मुंबई</span>
-        <span className="sr-only">Aamchi Mumbai: Street Apex</span>
-        <span aria-hidden className="mt-1 block text-[clamp(3.4rem,8.2vw,7.4rem)] font-black italic uppercase leading-[0.82] tracking-[-0.015em] drop-shadow-[0_4px_30px_rgba(20,8,24,.6)] [font-stretch:58%] short:text-[3.2rem]">
+        <span className="sr-only">Street Apex</span>
+        <span aria-hidden className="block text-[clamp(3.4rem,8.2vw,7.4rem)] font-black italic uppercase leading-[0.82] tracking-[-0.015em] drop-shadow-[0_4px_30px_rgba(20,8,24,.6)] [font-stretch:58%] short:text-[3.2rem]">
           Street<br className="short:hidden" /> Apex
         </span>
         <span aria-hidden className="taxi-strip mt-4 block w-full rounded-[2px] short:mt-2" />

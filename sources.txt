@@ -176,24 +176,6 @@ SURFACE TEXTURES
     from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/green_metal_rust/green_metal_rust_arm_1k.jpg
     sha256 fd6995381eb73a43806608d400f65d9ae342c073be0ef347b2e04d43f6477eb1
 
---- gravel: broken road base inside the potholes, and loose stones
-  title    Bicolour Gravel
-  author   Dimitrios Savva
-  library  Poly Haven, CC0 1.0
-  page     https://polyhaven.com/a/bicolour_gravel
-
-  web/public/pbr/gravel/color.webp
-    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bicolour_gravel/bicolour_gravel_diff_1k.jpg
-    sha256 b31dccd8edb0dc28dacf1010772814a54fc9d3934c6a292511960e9030add731
-
-  web/public/pbr/gravel/normal.webp
-    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bicolour_gravel/bicolour_gravel_nor_gl_1k.jpg
-    sha256 609d6774600a8f3cf91569baae3c581b697606f4557ecadb75d8e288e9e855a0
-
-  web/public/pbr/gravel/arm.webp
-    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bicolour_gravel/bicolour_gravel_arm_1k.jpg
-    sha256 599c7b223a15b63a59f3a0ad7b187fa4488fbe963b5a1066af4d70f7465848aa
-
 --- canvas: shop awnings and clothing
   title    Fabric061
   author   ambientCG (Lennart Demes)

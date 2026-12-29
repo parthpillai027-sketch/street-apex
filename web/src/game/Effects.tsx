@@ -96,15 +96,6 @@ emitCar.sparks = (x: number, z: number, h: number, side: number, vx: number, vz:
       0.07 + Math.random() * 0.07, 0.3 + Math.random() * 0.5, [6, 2.6, 0.7, 1]);
   }
 };
-/** Dust and chippings thrown up out of a pothole. */
-emitCar.grit = (x: number, z: number, h: number, vx: number, vz: number, power: number) => {
-  const r = () => Math.random() - 0.5;
-  for (let i = 0; i < Math.min(9, 2 + power * 1.4); i++) {
-    const s = Math.random() < 0.5 ? 0.8 : -0.8;
-    const f = Math.random() < 0.5 ? 1.8 : -1.8;
-    spawn(SMOKE, x + Math.cos(h) * s + Math.sin(h) * f, 0.1, z - Math.sin(h) * s + Math.cos(h) * f, vx * 0.35 + r() * 3, 1 + Math.random() * 2, vz * 0.35 + r() * 3, 0.18 + Math.random() * 0.25, 0.35 + Math.random() * 0.35, [0.55, 0.47, 0.38, 0.3]);
-  }
-};
 export function clearEffects() {
   P.life.fill(0);
   P.pos.fill(0);

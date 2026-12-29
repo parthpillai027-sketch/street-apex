@@ -1,5 +1,5 @@
 import type { CarSpec } from "./cars";
-import { CAR_HALF_WIDTH, ROAD_HALF, TRACK, WALL_AT, projectToTrack, trackPoint, wallAt, type Projection } from "./track";
+import { CAR_HALF_WIDTH, ROAD_HALF, TRACK, WALL_AT, projectToTrack, trackPoint, type Projection } from "./track";
 
 /** Arcade vehicle model. Fixed-step, allocation-light, no rendering dependencies. */
 export const PHYSICS_DT = 1 / 120;
@@ -66,12 +66,10 @@ export function wrapAngle(a: number): number {
   return a < 0 ? a + Math.PI : a - Math.PI;
 }
 
-let wallSlope = 0;
-/** How far the deepest corner of the car is into the wall on that side; leaves the wall's slope there in wallSlope. */
-function wallDepth(c: CarState, p: Projection, side: number, solids: boolean) {
+/** How far the deepest corner of the car is into the wall on that side. */
+function wallDepth(c: CarState, p: Projection, side: number) {
   let deep = 0;
-  wallSlope = 0;
-  if (Math.abs(p.lateral) < WALL_AT - 8.5) return 0;
+  if (Math.abs(p.lateral) < WALL_AT - 4) return 0;
   const sin = Math.sin(c.heading);
   const cos = Math.cos(c.heading);
   const ahead = sin * p.tx + cos * p.tz;
@@ -81,19 +79,13 @@ function wallDepth(c: CarState, p: Projection, side: number, solids: boolean) {
     const f = i & 1 ? CAR_BOX[1] : -CAR_BOX[1];
     const l = i & 2 ? CAR_HALF_WIDTH : -CAR_HALF_WIDTH;
     const along = f * ahead - l * left;
-    const wall = solids ? wallAt(p.s + along, side) : FLAT_WALL;
     // The road curves away from the straight line to the corner
-    const over = side * (p.lateral + f * left + l * ahead - (k * along * along) / 2) - wall.at;
-    if (over > deep) {
-      deep = over;
-      wallSlope = wall.slope;
-    }
+    deep = Math.max(deep, side * (p.lateral + f * left + l * ahead - (k * along * along) / 2) - WALL_AT);
   }
   return deep;
 }
-const FLAT_WALL = { at: WALL_AT, slope: 0 };
 
-export function stepCar(c: CarState, input: CarInput, spec: CarSpec, dt: number, solids = true): void {
+export function stepCar(c: CarState, input: CarInput, spec: CarSpec, dt: number): void {
   const speed0 = Math.hypot(c.vx, c.vz);
 
   // Steering: quick to wind on, quicker to centre. Winds on slower at speed so key taps stay small.
@@ -168,16 +160,13 @@ export function stepCar(c: CarState, input: CarInput, spec: CarSpec, dt: number,
   c.x += c.vx * dt;
   c.z += c.vz * dt;
 
-  // Walls, and the parked taxis they bulge round. Every corner of the car counts, so a nose cannot poke through.
+  // Walls. Every corner of the car counts, so a nose cannot poke through.
   let p = projectToTrack(c.x, c.z, c.trackIndex);
   const side = p.lateral < 0 ? -1 : 1;
-  const deep = wallDepth(c, p, side, solids);
+  const deep = wallDepth(c, p, side);
   if (deep > 0) {
     const q = trackPoint(p.s, p.lateral - side * deep);
-    const slope = wallSlope;
-    const len = Math.hypot(1, slope);
-    const wx = (p.tx + p.tz * side * slope) / len;
-    const wz = (p.tz - p.tx * side * slope) / len;
+    const { tx: wx, tz: wz } = p;
     const wallHeading = Math.atan2(wx, wz);
     c.x = q.x;
     c.z = q.z;
@@ -200,7 +189,7 @@ export function stepCar(c: CarState, input: CarInput, spec: CarSpec, dt: number,
     }
     p = projectToTrack(c.x, c.z, p.index);
     // Turning the nose can swing a corner back in
-    const still = wallDepth(c, p, side, solids);
+    const still = wallDepth(c, p, side);
     if (still > 0) {
       const w = trackPoint(p.s, p.lateral - side * still);
       c.x = w.x;
