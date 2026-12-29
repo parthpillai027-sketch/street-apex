@@ -122,6 +122,75 @@ export function loft(sections: Section[], paint: Paint, around = 20, between = 4
   return tinted(g, paint);
 }
 
+export interface Blade {
+  x: number;
+  y: number;
+  /** leading edge; the blade runs back from here */
+  z: number;
+  chord: number;
+  /** radians, trailing edge up */
+  pitch: number;
+  /** radians about the car's long axis; +-90 degrees stands the blade on edge */
+  roll?: number;
+  /** thickness as a share of the chord */
+  t?: number;
+}
+
+/** Skin an aerofoil through stations listed from the car's right (-x) to its left (+x). */
+export function aerofoil(stations: Blade[], paint: Paint, between = 6) {
+  const half = [0, 0.03, 0.12, 0.3, 0.55, 0.8, 1];
+  const thick = [0, 0.45, 0.82, 1, 0.82, 0.42, 0.06];
+  const ring = [...half.map((u, i) => [u, thick[i]! * 0.5]), ...half.slice(1, -1).map((u, i) => [u, -thick[i + 1]! * 0.5]).reverse()] as [number, number][];
+  const curve = (pick: (b: Blade) => number) => {
+    const c = new THREE.CatmullRomCurve3(stations.map((b, i) => new THREE.Vector3(pick(b), i, 0)), false, "centripetal");
+    return (i: number, u: number) => c.getPoint((i + u) / (stations.length - 1)).x;
+  };
+  const [cx, cy, cz, cc, cp, cr, ct] = [(b: Blade) => b.x, (b: Blade) => b.y, (b: Blade) => b.z, (b: Blade) => b.chord, (b: Blade) => b.pitch, (b: Blade) => b.roll ?? 0, (b: Blade) => b.t ?? 0.09].map(curve) as ReturnType<typeof curve>[];
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const rows = (stations.length - 1) * between + 1;
+  const n = ring.length;
+  for (let r = 0; r < rows; r++) {
+    const i = Math.min(stations.length - 2, Math.floor(r / between));
+    const u = r / between - i;
+    const [chord, pitch, roll, t] = [cc!(i, u), cp!(i, u), cr!(i, u), ct!(i, u)];
+    for (const [along, up] of ring) {
+      const back = along * chord;
+      const v = up * chord * t;
+      const h = back * Math.sin(pitch) + v * Math.cos(pitch);
+      pos.push(cx!(i, u) - Math.sin(roll) * h, cy!(i, u) + Math.cos(roll) * h, cz!(i, u) - back * Math.cos(pitch) + v * Math.sin(pitch));
+    }
+  }
+  for (let r = 0; r < rows - 1; r++)
+    for (let j = 0; j < n; j++) {
+      const [a, b] = [r * n + j, r * n + ((j + 1) % n)];
+      idx.push(a, a + n, b, b, a + n, b + n);
+    }
+  for (let j = 1; j < n - 1; j++) {
+    const e = (rows - 1) * n;
+    idx.push(0, j, j + 1, e, e + j + 1, e + j);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return tinted(g, paint);
+}
+
+/** Flat plate cut to a side-view outline of [z, y] points, `w` wide and centred on x. */
+export function plate(outline: [number, number][], x: number, w: number, paint: Paint, curved = false) {
+  const pts = outline.map(([z, y]) => new THREE.Vector2(-z, y));
+  const shape = curved ? new THREE.Shape(new THREE.SplineCurve([...pts, pts[0]!]).getPoints(outline.length * 6)) : new THREE.Shape(pts);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, curveSegments: 4 });
+  return tinted(g.rotateY(Math.PI / 2).translate(x - w / 2, 0, 0), paint);
+}
+
+/** Flat plate cut to a top-view outline of [x, z] points, from y up by h. */
+export function deck(outline: [number, number][], y: number, h: number, paint: Paint) {
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: h, bevelEnabled: false });
+  return tinted(g.rotateX(-Math.PI / 2).translate(0, y, 0), paint);
+}
+
 /**
  * Sweep a cross-section along the track. Profile points are [lateral, y], ordered so the
  * visible face is on the left when walking the profile and looking down the road.

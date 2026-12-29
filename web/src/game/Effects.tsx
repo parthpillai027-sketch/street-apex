@@ -66,16 +66,16 @@ export function emitCar(id: number, x: number, z: number, h: number, vx: number,
   const slide = Math.max(drifting ? 0.35 : 0, Math.min(1, (Math.abs(slip) - 4.5) / 9)) * (speed > 6 ? 1 : 0);
   const marks = Math.max(slide, locking ? 0.35 : 0);
   for (const s of [1, -1]) {
-    const wx = x + cos * 0.83 * s - sin * 1.62;
-    const wz = z - sin * 0.83 * s - cos * 1.62;
+    const wx = x + cos * 0.8 * s - sin * 1.8;
+    const wz = z - sin * 0.8 * s - cos * 1.8;
     skid(`${id}${s}`, wx, wz, vx, vz, 0.19, marks > 0.05 ? marks * 0.75 : 0);
   }
   let n = (owed.get(id) ?? 0) + dt * (slide * 70 + (speed > 38 ? (speed / 95) * 26 : 0) + (nitro ? 14 : 0));
   while (n >= 1) {
     n--;
     const s = Math.random() < 0.5 ? 1 : -1;
-    const wx = x + cos * 0.83 * s - sin * 1.9;
-    const wz = z - sin * 0.83 * s - cos * 1.9;
+    const wx = x + cos * 0.8 * s - sin * 2.08;
+    const wz = z - sin * 0.8 * s - cos * 2.08;
     const r = () => Math.random() - 0.5;
     if (Math.random() < slide * 1.4) spawn(SMOKE, wx, 0.25, wz, vx * 0.22 + r() * 2.5, 0.9 + Math.random(), vz * 0.22 + r() * 2.5, 0.7 + Math.random() * 0.6, 0.9 + Math.random() * 0.6, [0.9, 0.86, 0.88, 0.2]);
     else spawn(SMOKE, wx, 0.3, wz, vx * 0.55 + r() * 2, 1.3 + Math.random() * 1.4, vz * 0.55 + r() * 2, 0.35 + Math.random() * 0.3, 0.34 + Math.random() * 0.2, [0.75, 0.78, 0.86, 0.13]);

@@ -38,6 +38,8 @@ Open <http://localhost:3000>. `dev` starts both processes: Next.js on port 3000 
 | `npm test` | Physics, lap timing, netcode, race rules, live sockets |
 | `npm run typecheck` | TypeScript across all packages |
 
+With `npm run dev` running, <http://localhost:3000/studio?view=rear> shows one car under plain light. Drag to orbit; `view` also takes `rearlow`, `quarter`, `side`, `front` and `top`, and `car` takes `malabar`, `bandra`, `colaba` or `worli`.
+
 ### Production
 
 ```bash
