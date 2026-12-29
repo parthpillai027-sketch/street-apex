@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { OBSTACLES, TRACK_LENGTH, trackPoint } from "@apex/shared";
-import { U, useAtmosphere } from "../atmosphere";
+import { U, signLight, useAtmosphere } from "../atmosphere";
 import { chrome, surface, withSurface } from "../pbr";
 import { Instances } from "../Instances";
 import { box, canvasTexture, merge, rng, rod, tinted, type Place } from "../geo";
@@ -63,7 +63,7 @@ export function Lamps() {
     };
   }, []);
   useEffect(() => {
-    mats.bulb.color.set("#ffd08a").multiplyScalar(0.8 + 4.2 * a.lamps);
+    mats.bulb.color.set("#ffd08a").multiplyScalar(signLight(a, 0.8 + 4.2 * a.lamps));
     mats.pool.color.set("#ffab55").multiplyScalar(0.95 * a.lamps * a.lamps);
     mats.halo.color.set("#ffb765").multiplyScalar(2.3 * a.lamps * a.lamps);
   }, [a, mats]);
@@ -220,7 +220,7 @@ export function Metro() {
   });
   const concrete = useMemo(() => surface("concrete"), []);
   const shell = useMemo(() => withSurface(new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 0.6, clearcoatRoughness: 0.12 }), "steel", { bump: 0.25, rough: 0.7, metal: 0.4 }), []);
-  const lit = 0.5 + a.lamps * 1.9;
+  const lit = signLight(a, 0.5 + a.lamps * 1.9);
   return (
     <>
       <Instances geometry={pier} material={concrete} places={places} castShadow receiveShadow />
@@ -230,7 +230,7 @@ export function Metro() {
         {[0, 1, 2, 3].map((i) => (
           <group key={i}>
             <mesh geometry={coach} material={shell} castShadow />
-            <mesh geometry={windows}><meshBasicMaterial color={new THREE.Color("#fff0c8").multiplyScalar(0.7 + a.lamps * 0.9)} toneMapped={false} /></mesh>
+            <mesh geometry={windows}><meshBasicMaterial color={new THREE.Color("#fff0c8").multiplyScalar(signLight(a, 0.7 + a.lamps * 0.9))} toneMapped={false} /></mesh>
           </group>
         ))}
       </group>
@@ -326,7 +326,7 @@ export function Neon() {
   }, []);
   return (
     <mesh geometry={geo}>
-      <meshBasicMaterial map={tex} color={new THREE.Color().setScalar(0.9 + a.lamps * 1.9)} transparent blending={a.lamps < 0.5 ? THREE.NormalBlending : THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      <meshBasicMaterial map={tex} color={new THREE.Color().setScalar(signLight(a, 0.9 + a.lamps * 1.9))} transparent blending={a.lamps < 0.5 ? THREE.NormalBlending : THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
     </mesh>
   );
 }
@@ -381,7 +381,7 @@ export function Gantry() {
       <mesh geometry={frame} castShadow><primitive object={steel} attach="material" /></mesh>
       <mesh position={[0, 8, -1]} rotation-y={Math.PI}>
         <planeGeometry args={[27.6, 2.55]} />
-        <meshBasicMaterial map={board} color={new THREE.Color().setScalar(0.9 + a.lamps * 0.4)} toneMapped={false} />
+        <meshBasicMaterial map={board} color={new THREE.Color().setScalar(signLight(a, 0.9 + a.lamps * 0.4))} toneMapped={false} />
       </mesh>
       {[-2.4, -1.2, 0, 1.2, 2.4].map((x, i) => (
         <mesh key={x} ref={(m) => void (lights.current[i] = m)} position={[x, 5.7, -0.97]} rotation-y={Math.PI}>
@@ -398,7 +398,7 @@ export function Street() {
   const a = useAtmosphere();
   const mats = useMemo(() => ({ steel: surface("steel", { bump: 0.6 }), chrome: chrome() }), []);
   const lit = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), []);
-  useEffect(() => void lit.color.setScalar(0.7 + a.lamps * 0.8), [a, lit]);
+  useEffect(() => void lit.color.setScalar(signLight(a, 0.7 + a.lamps * 0.8)), [a, lit]);
 
   const shelter = useMemo(() => merge([
     box(7, 0.16, 2.2, 0, 2.75, 0, "#b3202a"), box(7, 0.4, 0.1, 0, 2.75, 1.1, "#b3202a"), box(6.8, 1.5, 0.07, 0, 1.6, -0.95, "#7f97a3"),
@@ -445,7 +445,7 @@ export function Street() {
       <Instances geometry={rails} material={mats.chrome} places={shelters} castShadow />
       <Instances geometry={shelterLit} material={lit} places={shelters} />
       <Instances geometry={shelterSign} material={signMat} places={shelters} />
-      <mesh geometry={chev}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(1 + a.lamps * 0.7)} side={THREE.DoubleSide} toneMapped={false} /></mesh>
+      <mesh geometry={chev}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(signLight(a, 1 + a.lamps * 0.7))} side={THREE.DoubleSide} toneMapped={false} /></mesh>
       <Billboards />
     </>
   );
@@ -502,7 +502,7 @@ function Billboards() {
         <mesh geometry={scaffold} castShadow><primitive object={steel} attach="material" /></mesh>
         <mesh position={[0, 8.6, 0.17]}>
           <planeGeometry args={[11, 4.8]} />
-          <meshBasicMaterial map={texes[i % texes.length]} color={new THREE.Color().setScalar(0.72 + a.lamps * 0.35)} toneMapped={false} />
+          <meshBasicMaterial map={texes[i % texes.length]} color={new THREE.Color().setScalar(signLight(a, 0.72 + a.lamps * 0.35))} toneMapped={false} />
         </mesh>
       </group>
     );

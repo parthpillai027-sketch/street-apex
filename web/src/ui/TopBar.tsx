@@ -1,5 +1,5 @@
 "use client";
-import { LogOut, Moon, Settings2, Sun, Sunset, UserRound, Volume2, VolumeX } from "lucide-react";
+import { CloudMoon, LogOut, Moon, Settings2, Sun, Sunset, UserRound, Volume2, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { formatLap, TIMES_OF_DAY, type TimeOfDay } from "@apex/shared";
 import { api } from "@/lib/api";
@@ -9,7 +9,7 @@ import { sendTime } from "@/game/net";
 import { useGame, type Quality } from "@/game/store";
 import { adoptProfile } from "./actions";
 
-const ICON: Record<TimeOfDay, typeof Sun> = { golden: Sun, dusk: Sunset, midnight: Moon };
+const ICON: Record<TimeOfDay, typeof Sun> = { golden: Sun, dusk: Sunset, midnight: Moon, overcast: CloudMoon };
 
 export function TimeOfDayPicker({ labels = false }: { labels?: boolean }) {
   const tod = useGame((s) => s.timeOfDay);
@@ -22,7 +22,7 @@ export function TimeOfDayPicker({ labels = false }: { labels?: boolean }) {
     else useGame.getState().set({ timeOfDay: t });
   };
   return (
-    <div role="radiogroup" aria-label="Time of day" className={`flex gap-1 rounded-xl bg-black/30 p-1 ${labels ? "w-full" : ""}`}>
+    <div role="radiogroup" aria-label="Time of day" className={`gap-1 rounded-xl bg-black/30 p-1 ${labels ? "grid w-full grid-cols-2" : "flex"}`}>
       {TIMES_OF_DAY.map((t) => {
         const I = ICON[t];
         return (

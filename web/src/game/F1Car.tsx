@@ -3,7 +3,9 @@ import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CARS, type CarId, type CarSpec, type Livery, createRide, stepRide, type Ride } from "@apex/shared";
+import { U } from "./atmosphere";
 import { carMaterials } from "./carMaterials";
+import { contactMaterial, print, quad, type Print } from "./world/contact";
 import { aerofoil, box, canvasTexture, deck, loft, merge, plate, rod, tinted, type Blade, type Section } from "./geo";
 
 /** Written every frame by whoever drives the car. */
@@ -251,6 +253,16 @@ function sharedParts() {
   return shared;
 }
 
+/** The dark patch every car sits on, worked out from its own floor, wings and tyres. One shape serves all four. */
+let under_: { p: Print; mat: THREE.Material; quad: THREE.BufferGeometry } | null = null;
+function groundPrint(body: ReturnType<typeof buildBody>) {
+  if (under_) return under_;
+  const { front, rear } = sharedParts();
+  const wheels = ([[front, FRONT_X, FRONT_Z], [front, -FRONT_X, FRONT_Z], [rear, REAR_X, REAR_Z], [rear, -REAR_X, REAR_Z]] as const).map(([g, x, z]) => g.clone().translate(x, WHEEL_R, z));
+  const p = print("f1", body.paint, body.carbon, ...wheels);
+  return (under_ = { p, mat: contactMaterial(p), quad: quad() });
+}
+
 const cache = new Map<string, ReturnType<typeof buildBody>>();
 function bodyFor(spec: CarSpec, livery: number) {
   const key = `${spec.id}-${livery}`;
@@ -278,6 +290,7 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
   const look = spec.liveries[livery] ?? spec.liveries[0];
   const geo = useMemo(() => bodyFor(spec, livery), [spec, livery]);
   const parts = useMemo(sharedParts, []);
+  const ground = useMemo(() => groundPrint(geo), [geo]);
   const mats = useMemo(() => {
     if (ghost) {
       const g = new THREE.MeshBasicMaterial({ color: "#9fe8ff", transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -329,8 +342,8 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
       flame.current.visible = pw > 0.02;
       flame.current.scale.set(1 + pw * 0.4, 1 + pw * 0.4, 0.4 + pw * (1.5 + Math.sin(clock.elapsedTime * 71) * 0.16));
     }
-    (mats.tail as THREE.MeshBasicMaterial).color.setRGB(p.brake ? 7 : 1.1, 0.06, 0.08);
-    if (under.current) under.current.opacity = p.nitro ? 0.6 : 0.16;
+    (mats.tail as THREE.MeshBasicMaterial).color.setRGB(p.brake ? 7 : 1.1, 0.06, 0.08).multiplyScalar(U.uPower.value || (p.brake ? 0.15 : 0.03));
+    if (under.current) under.current.opacity = p.nitro ? 0.6 : 0.16 * U.uPower.value;
   });
 
   return (
@@ -354,10 +367,7 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
       ))}
       {!ghost && (
         <group ref={shade}>
-          <mesh rotation-x={-Math.PI / 2} position={[0, 0.025, 0]} renderOrder={1} layers={1}>
-            <planeGeometry args={[3, 6.4]} />
-            <meshBasicMaterial alphaMap={parts.shadow} color="#05030a" transparent opacity={0.62} depthWrite={false} />
-          </mesh>
+          <mesh geometry={ground.quad} material={ground.mat} position={[ground.p.x, 0.012, ground.p.z]} scale={[ground.p.w, 1, ground.p.l]} renderOrder={1} layers={1} />
           <mesh rotation-x={-Math.PI / 2} position={[0, 0.032, -0.3]} renderOrder={2} layers={1}>
             <planeGeometry args={[3.6, 6.4]} />
             <meshBasicMaterial ref={under} alphaMap={parts.shadow} color={look.glow} transparent opacity={0.16} depthWrite={false} blending={THREE.AdditiveBlending} />

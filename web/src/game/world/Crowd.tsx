@@ -7,7 +7,9 @@ import { canvasTexture, rng, type Place } from "../geo";
 import { surface, withSurface } from "../pbr";
 import { useGame } from "../store";
 import { model, tree, wires } from "./models";
-import { LOOPS, SIZE, along, getStreet, poseAt, type PropKind, type VehicleKind } from "./street";
+import { contactMaterial, print, quad, wallPrint, type Print } from "./contact";
+import { reaches } from "./sunlight";
+import { KINDS, LOOPS, SIZE, along, getStreet, poseAt, type PropKind, type VehicleKind } from "./street";
 
 /**
  * Street life. One InstancedMesh per kind for the whole city, holding only what stands near the
@@ -31,14 +33,14 @@ function streetMaterial() {
   return withSurface(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), "plaster", {
     key: "street", tint: 1, bump: 0.12, vertex: vary(),
     fragment: {
-      head: "varying vec3 vVary; varying float vHigh; varying vec2 vPart; uniform float uLamps; float finish;",
+      head: "varying vec3 vVary; varying float vHigh; varying vec2 vPart; uniform float uLamps,uPower; float finish;",
       colour: `finish=floor(vPart.y*5.+.5); ${DIRT}
         if(finish>4.5) dust*=.3;
         diffuseColor.rgb=mix(diffuseColor.rgb*(.86+.28*fract(vVary.y)),vec3(.2,.155,.115),dust*.75);`,
       rough: `roughnessFactor=finish<.5?.3:finish<1.5?.9:finish<2.5?.82:finish<3.5?.07:finish<4.5?.34:.4;
         roughnessFactor=mix(roughnessFactor,.95,dust); metalnessFactor=finish>3.5&&finish<4.5?.85*(1.-dust):0.;
-        if(finish>4.5&&vVary.y<1.) totalEmissiveRadiance+=diffuseColor.rgb*(.12+(diffuseColor.g>.2?3.2:1.3)*uLamps);`,
-      uniforms: { uLamps: U.uLamps },
+        if(finish>4.5&&vVary.y<1.) totalEmissiveRadiance+=diffuseColor.rgb*(.12*uPower+(diffuseColor.g>.2?3.2:1.3)*uLamps);`,
+      uniforms: { uLamps: U.uLamps, uPower: U.uPower },
     },
   });
 }
@@ -130,10 +132,22 @@ interface Layer {
   material: THREE.Material;
   shadow: boolean;
 }
+interface Contact {
+  p: Print;
+  x: number;
+  y: number;
+  z: number;
+  ry: number;
+  s: number;
+  w?: number;
+}
 interface Batch {
   layers: Layer[];
-  places: Place[];
+  /** matrix wins over position, turn and scale */
+  places: (Place & { matrix?: number[] })[];
   far: number;
+  /** height, for how far its shadow falls */
+  tall?: number;
 }
 
 const CELL = 48;
@@ -159,20 +173,18 @@ function emptyMesh(l: Layer, capacity: number) {
   mesh.receiveShadow = true;
   mesh.layers.set(1);
   mesh.count = 0;
-  // Nearby ones come first in the buffer, and the shadow pass stops after them
+  // Sorted by which shadow map they can reach: [near map] [far map] [neither]. Each map draws only its share.
   let all = 0;
-  mesh.onBeforeShadow = () => {
+  mesh.onBeforeShadow = (_r, _o, _c, cam: THREE.Camera) => {
     all = mesh.count;
-    mesh.count = mesh.userData.near as number;
+    mesh.count = (mesh.userData.reach as [number, number])[cam.userData.cascade as 0 | 1] ?? all;
   };
   mesh.onAfterShadow = () => void (mesh.count = all);
   return mesh;
 }
-/** The shadow map covers 52 m each way */
-const SHADOW = 78;
-const upload = (mesh: THREE.InstancedMesh, n: number, near: number) => {
+const upload = (mesh: THREE.InstancedMesh, n: number, near: number, far: number) => {
   mesh.count = n;
-  mesh.userData.near = near;
+  mesh.userData.reach = [near, far];
   for (const a of [mesh.instanceMatrix, mesh.instanceColor!, mesh.geometry.getAttribute("aVary") as THREE.InstancedBufferAttribute]) {
     a.clearUpdateRanges();
     a.addUpdateRange(0, n * a.itemSize);
@@ -220,6 +232,7 @@ class Field {
       if (typeof s === "number") scl.setScalar(s);
       else scl.set(...s);
       m4.compose(pos.set(p.x, p.y ?? 0, p.z), quat.setFromAxisAngle(up, p.ry ?? 0), scl).toArray(this.mat, i * 16);
+      if (p.matrix) this.mat.set(p.matrix, i * 16);
       tone.set(p.color ?? "#ffffff").toArray(this.col, i * 3);
       this.vary.set([p.dirt ?? 0.3, p.seed ?? 0.5, batch.far], i * 3);
       const k = key(p);
@@ -236,17 +249,20 @@ class Field {
     const C = first!.instanceColor!.array as Float32Array;
     const V = (first!.geometry.getAttribute("aVary") as THREE.BufferAttribute).array as Float32Array;
     let n = 0;
-    let near = 0;
+    const ends: [number, number] = [0, 0];
     const seen = this.cells.filter((c) => visible(c.x, c.z, CELL * 0.72, far));
-    const close = (c: { x: number; z: number }) => Math.hypot(c.x - view.x, c.z - view.z) < SHADOW + CELL * 0.72;
-    for (const wanted of [true, false]) for (const c of seen) {
-      if (close(c) !== wanted) continue;
+    // Refilled every few metres, so allow for the maps moving on in between
+    const r = CELL * 0.72 + 9;
+    const map = (c: { x: number; z: number }) => (reaches(0, c.x, c.z, r, this.batch.tall ?? 4) ? 0 : reaches(1, c.x, c.z, r, this.batch.tall ?? 4) ? 1 : 2);
+    for (const wanted of [0, 1, 2]) for (const c of seen) {
+      if (map(c) !== wanted) continue;
       M.set(this.mat.subarray(c.from * 16, (c.from + c.n) * 16), n * 16);
       C.set(this.col.subarray(c.from * 3, (c.from + c.n) * 3), n * 3);
       V.set(this.vary.subarray(c.from * 3, (c.from + c.n) * 3), n * 3);
       n += c.n;
-      if (wanted) near = n;
+      if (wanted < 2) ends[wanted as 0 | 1] = n;
     }
+    ends[1] = Math.max(ends[0], ends[1]);
     for (let i = 0; i < n; i++) V[i * 3 + 2] = far;
     for (const m of this.meshes) {
       if (m !== first) {
@@ -254,7 +270,7 @@ class Field {
         (m.instanceColor!.array as Float32Array).set(C.subarray(0, n * 3));
         ((m.geometry.getAttribute("aVary") as THREE.BufferAttribute).array as Float32Array).set(V.subarray(0, n * 3));
       }
-      upload(m, n, near);
+      upload(m, n, ...ends);
     }
   }
 }
@@ -262,11 +278,6 @@ class Field {
 /** Seconds on the clock every player shares, so everyone sees the same bus in the same place. */
 export const trafficTime = () => Date.now() / 1000;
 const pose = { x: 0, z: 0, ry: 0 };
-
-const move = (mesh: THREE.InstancedMesh, from: number, to: number) => {
-  for (const a of [mesh.instanceMatrix, mesh.instanceColor!, mesh.geometry.getAttribute("aVary") as THREE.InstancedBufferAttribute])
-    (a.array as Float32Array).copyWithin(to * a.itemSize, from * a.itemSize, (from + 1) * a.itemSize);
-};
 
 class Traffic {
   readonly meshes = new Map<VehicleKind, THREE.InstancedMesh>();
@@ -277,38 +288,62 @@ class Traffic {
     return { x, z, r };
   });
   private tones = LOOPS.map((l) => l.vehicles.map((v) => new THREE.Color(v.color)));
-  constructor(material: THREE.Material, private far: number) {
+  readonly contact: THREE.InstancedMesh;
+  private live: { x: number; z: number; ry: number; map: 0 | 1 | 2; v: (typeof LOOPS)[number]["vehicles"][number]; tone: THREE.Color }[] = [];
+  constructor(material: THREE.Material, contact: THREE.Material, private prints: Record<string, Print>, private far: number) {
     const count = new Map<VehicleKind, number>();
     for (const l of LOOPS) for (const v of l.vehicles) count.set(v.kind, (count.get(v.kind) ?? 0) + 1);
     for (const [k, n] of count) this.meshes.set(k, emptyMesh({ geometry: model(k), material, shadow: true }, n));
+    this.contact = emptyMesh({ geometry: quad(), material: contact, shadow: false }, LOOPS.reduce((n, l) => n + l.vehicles.length, 0));
   }
   fill(reach: number, t: number) {
     const far = this.far * reach;
-    const n = new Map<VehicleKind, number>();
-    const near = new Map<VehicleKind, number>();
+    const live = this.live;
+    live.length = 0;
     LOOPS.forEach((l, i) => {
       const hub = this.hubs[i]!;
       if (!visible(hub.x, hub.z, hub.r, far)) return;
       l.vehicles.forEach((v, j) => {
         poseAt(l, along(l, v, t), v.kind, v.off, pose);
-        if (!visible(pose.x, pose.z, SIZE[v.kind][1], far)) return;
-        const mesh = this.meshes.get(v.kind)!;
-        // Close ones swap into the front of the buffer
-        const end = n.get(v.kind) ?? 0;
-        n.set(v.kind, end + 1);
-        let at = end;
-        if (Math.hypot(pose.x - view.x, pose.z - view.z) < SHADOW + 12) {
-          at = near.get(v.kind) ?? 0;
-          near.set(v.kind, at + 1);
-          if (at !== end) move(mesh, at, end);
-        }
-        m4.compose(pos.set(pose.x, 0.02, pose.z), quat.setFromAxisAngle(up, pose.ry), scl.setScalar(v.scale)).toArray(mesh.instanceMatrix.array, at * 16);
-        this.tones[i]![j]!.toArray(mesh.instanceColor!.array, at * 3);
-        (mesh.geometry.getAttribute("aVary") as THREE.InstancedBufferAttribute).setXYZ(at, v.dirt, v.seed, far);
+        const r = SIZE[v.kind][1];
+        if (!visible(pose.x, pose.z, r + 8, far)) return;
+        live.push({ ...pose, map: reaches(0, pose.x, pose.z, r, 3.4) ? 0 : reaches(1, pose.x, pose.z, r, 3.4) ? 1 : 2, v, tone: this.tones[i]![j]! });
       });
     });
-    for (const [k, m] of this.meshes) upload(m, n.get(k) ?? 0, near.get(k) ?? 0);
+    const n = new Map<VehicleKind, [number, number, number]>();
+    let k = 0;
+    const under = this.contact.geometry.getAttribute("aVary") as THREE.InstancedBufferAttribute;
+    for (const wanted of [0, 1, 2] as const) for (const c of live) {
+      if (c.map !== wanted) continue;
+      const { v } = c;
+      const mesh = this.meshes.get(v.kind)!;
+      const ends = n.get(v.kind) ?? [0, 0, 0];
+      const at = ends[2];
+      for (let m = wanted; m < 3; m++) ends[m] = at + 1;
+      n.set(v.kind, ends);
+      m4.compose(pos.set(c.x, 0, c.z), quat.setFromAxisAngle(up, c.ry), scl.setScalar(v.scale)).toArray(mesh.instanceMatrix.array, at * 16);
+      c.tone.toArray(mesh.instanceColor!.array, at * 3);
+      (mesh.geometry.getAttribute("aVary") as THREE.InstancedBufferAttribute).setXYZ(at, v.dirt, v.seed, far);
+      const p = this.prints[v.kind]!;
+      lay(p, c.x, 0, c.z, c.ry, v.scale).toArray(this.contact.instanceMatrix.array, k * 16);
+      under.setXYZ(k++, p.tile, DARK, CONTACT_FAR * reach);
+    }
+    for (const [kind, m] of this.meshes) {
+      const [a, b, c] = n.get(kind) ?? [0, 0, 0];
+      upload(m, c, a, Math.max(a, b));
+    }
+    upload(this.contact, k, 0, 0);
   }
+}
+
+/** Contact shadows: how dark at their darkest, and how far off they are still worth drawing */
+const DARK = 0.92;
+const CONTACT_FAR = 170;
+const shift = new THREE.Vector3();
+/** The matrix that puts a print under an object standing at x, z */
+function lay(p: Print, x: number, y: number, z: number, ry: number, s = 1, w = p.w) {
+  shift.set(p.x * s, 0, p.z * s).applyAxisAngle(up, ry);
+  return m4.compose(pos.set(x + shift.x, y + 0.006, z + shift.z), quat.setFromAxisAngle(up, ry), scl.set(w * s, 1, p.l * s));
 }
 
 /** How far each kind is worth drawing, metres */
@@ -318,7 +353,7 @@ const FAR: Record<PropKind | "parked" | "traffic", number> = {
 
 function build() {
   const street = streetMaterial();
-  const { props, parked } = getStreet();
+  const { props, parked, lots } = getStreet();
   const sheet = signSheet();
   const sway = "{ float ph=instanceMatrix[3].x*.21+instanceMatrix[3].z*.17; float k=max(position.y-3.,0.)*.012; transformed.x+=sin(uTime*1.1+ph+position.z*.5)*k; transformed.z+=cos(uTime*.9+ph+position.x*.5)*k; }";
   const bark = surface("bark", { key: "tree", tint: 0.7, vertex: vary() });
@@ -371,18 +406,41 @@ function build() {
 
   const batches: Batch[] = [];
   const one = (geometry: THREE.BufferGeometry): Layer[] => [{ geometry, material: street, shadow: true }];
+  const prints: Record<string, Print> = {};
+  const contacts: Contact[] = [];
+  /** Everything on the ground leaves a print there */
+  const stand = (name: string, g: THREE.BufferGeometry, places: Place[]) => {
+    const p = print(name, g);
+    for (const q of places) contacts.push({ p, x: q.x, y: q.y ?? 0, z: q.z, ry: q.ry ?? 0, s: typeof q.scale === "number" ? q.scale : q.scale?.[0] ?? 1 });
+    return p;
+  };
   for (const k of Object.keys(SIZE) as VehicleKind[]) {
-    const places = parked.filter((p) => p.kind === k).map((p) => ({ ...p, y: 0.02, seed: PARKED + (p.seed ?? 0.5) }));
+    prints[k] = stand(k, model(k), parked.filter((p) => p.kind === k));
+    const places = parked.filter((p) => p.kind === k).map((p) => ({ ...p, y: 0, seed: PARKED + (p.seed ?? 0.5) }));
     if (places.length) batches.push({ layers: one(model(k)), places, far: k === "scooter" || k === "motorbike" ? 210 : FAR.parked });
   }
-  for (const k of ["chai", "vadapav", "fruit", "tarp", "pole", "man", "woman", "cow", "crates", "bin", "tank"] as const) batches.push({ layers: one(model(k)), places: props[k], far: FAR[k] });
+  for (const k of ["chai", "vadapav", "fruit", "tarp", "pole", "man", "woman", "cow", "crates", "bin", "tank"] as const) {
+    batches.push({ layers: one(model(k)), places: props[k], far: FAR[k], tall: k === "pole" ? 9 : 4 });
+    if (k !== "tank") stand(k, model(k), props[k]);
+  }
   for (const k of ["peepal", "rain"] as const) {
     const t = tree(k);
-    batches.push({ layers: [{ geometry: t.wood, material: bark, shadow: true }, { geometry: t.leaves, material: leaves, shadow: true }], places: props[k], far: FAR[k] });
+    batches.push({ layers: [{ geometry: t.wood, material: bark, shadow: true }, { geometry: t.leaves, material: leaves, shadow: true }], places: props[k], far: FAR[k], tall: 11 });
+    stand(k, t.wood, props[k]);
   }
   batches.push({ layers: sign(false), places: props.board, far: FAR.board }, { layers: sign(true), places: props.blade, far: FAR.blade });
   batches.push({ layers: [{ geometry: wires(), material: line, shadow: false }], places: props.wire, far: FAR.wire });
-  return { fields: batches.map((b) => new Field(b)), traffic: new Traffic(street, FAR.traffic) };
+  const wall = wallPrint();
+  for (const l of lots) {
+    const { w, d } = KINDS[l.variant]!;
+    contacts.push({ p: wall, x: l.x + (Math.sin(l.ry!) * d) / 2, y: 0.16, z: l.z + (Math.cos(l.ry!) * d) / 2, ry: l.ry!, s: 1, w });
+  }
+  const contact = contactMaterial();
+  const fields = [...batches.map((b) => new Field(b)), new Field({
+    layers: [{ geometry: quad(), material: contact, shadow: false }], far: CONTACT_FAR,
+    places: contacts.map((c) => ({ x: c.x, z: c.z, dirt: c.p.tile, seed: DARK, matrix: lay(c.p, c.x, c.y, c.z, c.ry, c.s, c.w).toArray() })),
+  })];
+  return { fields, traffic: new Traffic(street, contact, prints, FAR.traffic) };
 }
 const FINISH_STEEL = 0.2;
 /** Added to the seed of anything parked: its lamps are off */
@@ -392,7 +450,7 @@ export function Crowd() {
   const quality = useGame((s) => s.quality);
   const reach = quality === "low" ? 0.55 : quality === "medium" ? 0.8 : 1;
   const all = useMemo(build, []);
-  const meshes = useMemo(() => [...all.fields.flatMap((f) => f.meshes), ...all.traffic.meshes.values()], [all]);
+  const meshes = useMemo(() => [...all.fields.flatMap((f) => f.meshes), ...all.traffic.meshes.values(), all.traffic.contact], [all]);
   const last = useMemo(() => ({ x: Infinity, z: 0, dx: 0, dz: 0, cos: 0 }), []);
   useEffect(() => void (last.x = Infinity), [reach, last]);
   useFrame(({ camera }) => {

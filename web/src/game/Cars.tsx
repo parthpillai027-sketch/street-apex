@@ -67,7 +67,7 @@ function F1CarWithLight({ carId, livery, hideDriver, carRef, light }: { carId: R
   return (
     <>
       <F1Car ref={carRef} carId={carId} livery={livery} hideDriver={hideDriver} onRoad />
-      <spotLight ref={light} color="#ffe9c9" intensity={tod === "golden" ? 0 : tod === "dusk" ? 160 : 420} distance={85} angle={0.5} penumbra={0.8} decay={1.5} />
+      <spotLight ref={light} color="#ffe9c9" intensity={tod === "golden" || tod === "overcast" ? 0 : tod === "dusk" ? 160 : 420} distance={85} angle={0.5} penumbra={0.8} decay={1.5} />
     </>
   );
 }

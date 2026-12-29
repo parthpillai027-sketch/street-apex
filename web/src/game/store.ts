@@ -41,7 +41,7 @@ export const useGame = create<GameState>((set, get) => ({
   screen: "menu",
   carId: "malabar",
   livery: 0,
-  timeOfDay: "dusk",
+  timeOfDay: "overcast",
   quality: "high",
   autoQuality: true,
   camera: "chase",

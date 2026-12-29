@@ -3,7 +3,7 @@ import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { TRACK_LENGTH, WALL_AT } from "@apex/shared";
-import { U } from "../atmosphere";
+import { U, signLight, useAtmosphere } from "../atmosphere";
 import { useGame } from "../store";
 import { damageTexture, roadChunks } from "./roadMesh";
 import { PBR_GLSL, lite, surface, surfaceMaps } from "../pbr";
@@ -20,13 +20,13 @@ const R = {
 
 const gravelUniforms = () => {
   const g = surfaceMaps("gravel");
-  return { uGravC: g.uPbrC, uGravN: g.uPbrN, uGravA: g.uPbrA, uDamage: { value: damageTexture() }, uSunDir: U.uSunDir };
+  return { uGravC: g.uPbrC, uGravN: g.uPbrN, uGravA: g.uPbrA, uDamage: { value: damageTexture() }, uLight: U.uLight };
 };
 
 /** Map texel: height (of full depth), slope along u and v, openness to the sky. vMap turns road axes into map axes. */
 const HOLE_HEAD = /* glsl */ `
 precision highp sampler2DArray;
-uniform sampler2DArray uDamage; uniform sampler2D uGravC,uGravN,uGravA; uniform vec3 uSunDir;
+uniform sampler2DArray uDamage; uniform sampler2D uGravC,uGravN,uGravA; uniform vec3 uLight;
 varying vec4 vHole,vMap; varying vec2 vDir;
 vec3 holeN; float exposed,holeAo,holeSun;
 float holeAt(vec2 q){ return textureLod(uDamage,vec3(q*.5+.5,floor(vHole.z+.5)),0.).r*vHole.w*step(max(abs(q.x),abs(q.y)),1.); }
@@ -42,7 +42,7 @@ const HOLE_COLOUR = /* glsl */ `
   holeN=normalize(vec3(0.,1.,0.)-T*gs-L*gl2);
   holeAo=H.a;
   // March towards the sun through the height map: the near wall shades the floor, the far wall catches the light
-  vec3 sun=normalize(vec3(uSunDir.x,max(uSunDir.y,.2),uSunDir.z));
+  vec3 sun=uLight;
   vec2 flat2=vec2(dot(sun,T),dot(sun,L)); float run=length(flat2); flat2/=max(run,1e-4);
   float rise=sun.y/max(run,1e-4);
   vec2 dq=vec2(flat2.x*vMap.x+flat2.y*vMap.y,flat2.x*vMap.z+flat2.y*vMap.w);
@@ -148,6 +148,8 @@ function roadMaterial(broken: boolean) {
           float sides=(line(dl,-1.35,.14)+line(dl,1.35,.14))*band(ls,gs-1.8,gs);
           c=mix(c,white,min(1.,front+sides)*.9);
         }
+        // Grime and lost light where the barrier meets the tar
+        c*=1.-.55*exp(-max(13.2-al,0.)/.32);
         ${broken ? HOLE_COLOUR : ""}
         diffuseColor.rgb=c;
       }`)
@@ -249,7 +251,9 @@ export function Road() {
     return [sweep(strip(1), 0, TRACK_LENGTH, 4, undefined, false), sweep(strip(-1), 0, TRACK_LENGTH, 4, undefined, true)];
   }, []);
   const wall = useMemo(() => surface("concrete", { bump: 0.8 }, { side: THREE.DoubleSide }), []);
-  const lamps = useLampPower();
+  const a = useAtmosphere();
+  // The strips on the barriers stay easy to see at dusk and midnight
+  const strip = signLight(a, a.lamps < 0.5 ? 0.92 : 2.65);
 
   return (
     <>
@@ -266,14 +270,9 @@ export function Road() {
       ))}
       {strips.map((g, i) => (
         <mesh key={i} geometry={g}>
-          <meshBasicMaterial color={new THREE.Color(i ? "#ff3d8b" : "#28d7c4").multiplyScalar(0.35 + 2.3 * lamps)} side={THREE.DoubleSide} toneMapped={false} />
+          <meshBasicMaterial color={new THREE.Color(i ? "#ff3d8b" : "#28d7c4").multiplyScalar(strip)} side={THREE.DoubleSide} toneMapped={false} />
         </mesh>
       ))}
     </>
   );
-}
-
-function useLampPower() {
-  const tod = useGame((s) => s.timeOfDay);
-  return tod === "golden" ? 0.25 : 1;
 }
