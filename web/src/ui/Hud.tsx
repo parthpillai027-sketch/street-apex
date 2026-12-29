@@ -7,6 +7,7 @@ import { rt } from "@/game/runtime";
 import { requestReset } from "@/game/Simulation";
 import { useGame } from "@/game/store";
 import { useRaf } from "./primitives";
+import { RankTable } from "./RankTable";
 
 const LEDS = 12;
 const ledColor = (i: number) => (i < 5 ? "#36e07f" : i < 9 ? "#ff4338" : "#b56bff");
@@ -20,7 +21,7 @@ export function Hud() {
   return (
     <div className="num pointer-events-none absolute inset-0 select-none [text-shadow:0_1px_10px_rgba(12,5,18,.75)]">
       <SpeedLines />
-      {race ? <Standing /> : null}
+      <RankTable race={race} />
       <Timing race={race} />
       <Minimap />
       <Speedo />
@@ -51,40 +52,6 @@ function SpeedLines() {
   return (
     <div className="absolute inset-0 overflow-hidden motion-reduce:hidden" style={{ maskImage: "radial-gradient(ellipse at 50% 46%, transparent 38%, #000 95%)", WebkitMaskImage: "radial-gradient(ellipse at 50% 46%, transparent 38%, #000 95%)" }}>
       <div ref={ref} className="absolute inset-[-40%] opacity-0" style={{ background: "repeating-conic-gradient(from 0deg, transparent 0deg 2.1deg, rgba(255,244,226,.5) 2.3deg 2.5deg, transparent 2.7deg 5.3deg, rgba(255,244,226,.3) 5.4deg 5.6deg, transparent 5.8deg 7deg)" }} />
-    </div>
-  );
-}
-
-function Standing() {
-  const room = useGame((s) => s.room);
-  const me = useGame((s) => s.playerId);
-  const pos = useRef<HTMLSpanElement>(null);
-  const [order, setOrder] = useState<number[]>([]);
-  useRaf(() => {
-    if (pos.current) pos.current.textContent = String(rt.position);
-    const list = [{ slot: rt.slot, p: rt.position }, ...[...rt.remotes.values()].map((r) => ({ slot: r.slot, p: r.info?.position ?? 9 }))].sort((a, b) => a.p - b.p).map((x) => x.slot);
-    if (list.join() !== order.join()) setOrder(list);
-  });
-  const total = room?.players.length ?? 1;
-  return (
-    <div className="absolute left-3 top-32 md:left-6 md:top-21 short:top-18">
-      <p className="flex items-end leading-none" aria-label="Position">
-        <span ref={pos} className="text-[clamp(3.6rem,7vw,5.6rem)] font-black italic leading-[0.8] [font-stretch:70%]">{rt.position}</span>
-        <span className="mb-0.5 ml-2 text-2xl font-bold text-bone/75">/{total}</span>
-      </p>
-      <ol className="mt-4 hidden space-y-1 md:block short:hidden">
-        {order.map((slot, i) => {
-          const p = room?.players.find((x) => x.slot === slot);
-          if (!p) return null;
-          return (
-            <li key={slot} className={`flex items-center gap-2 text-[0.95rem] font-semibold ${p.id === me ? "text-taxi" : p.connected ? "" : "opacity-50"}`}>
-              <span className="w-4 text-right">{i + 1}</span>
-              <span className="h-4 w-1 rounded-full" style={{ background: CARS[p.carId].liveries[p.livery]!.glow }} />
-              <span className="max-w-36 truncate">{p.name}</span>
-            </li>
-          );
-        })}
-      </ol>
     </div>
   );
 }
