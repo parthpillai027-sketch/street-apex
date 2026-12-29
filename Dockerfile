@@ -1,4 +1,4 @@
-# The whole game in one container on $PORT. render.yaml builds from this, and other hosts can too.
+# The whole game in one container on $PORT. Any host that runs a Dockerfile can use it.
 FROM node:22-bookworm
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1

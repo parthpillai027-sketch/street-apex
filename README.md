@@ -97,18 +97,9 @@ Vercel runs as many copies of the server as it likes, sends each player to any o
 
 `npm run build:solo` writes plain files to `web/out`, with settings and records kept in each player's browser. It has no names, leaderboards or multiplayer. Run `npm run build` again before `npm start`.
 
-## Put the full game online with Render
+## Put the full game on another host
 
-`render.yaml` describes everything: one web service built from the `Dockerfile`, a random `JWT_SECRET`, and a 1 GB disk for the SQLite file. No API keys, and no separate database. The disk needs a paid instance.
-
-1. Sign in at [render.com](https://render.com) with GitHub.
-2. Choose **New > Blueprint** and pick this repository.
-3. Check the name, plan and disk it lists, then apply.
-4. When the service is live, open its `onrender.com` address.
-
-Later pushes to `main` deploy by themselves. A deploy takes the game down briefly and ends any race in progress. Keep it at one instance.
-
-Any other host that runs a Dockerfile works too: set `JWT_SECRET` (32 or more random characters), and point `DATABASE_URL` at a file on a permanent disk, such as `file:/data/street-apex.db`. On Railway, attaching a volume is enough and `DATABASE_URL` can stay unset.
+Any host that runs a `Dockerfile` works: set `JWT_SECRET` (32 or more random characters), and point `DATABASE_URL` at a file on a permanent disk, such as `file:/data/street-apex.db`. Run one copy only.
 
 ## Controls
 
