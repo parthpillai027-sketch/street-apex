@@ -8,6 +8,7 @@ import { chrome, surface, withSurface } from "../pbr";
 import { Instances } from "../Instances";
 import { box, canvasTexture, merge, rng, rod, tinted, type Place } from "../geo";
 import { COAST, METRO, clearance, inRange } from "./layout";
+import { HOARDINGS, SHELTERS, palmPlaces } from "./street";
 import { rt } from "../runtime";
 
 const LEFT = 1;
@@ -147,18 +148,7 @@ export function Palms() {
     };
     return m;
   }, []);
-  const places = useMemo(() => {
-    const r = rng(17);
-    const out: Place[] = [];
-    for (let s = COAST.from + 6; s < COAST.to; s += 15) out.push({ ...at(s + r() * 3, -17 + r() - 0.5), ry: r() * 6.28, scale: 0.86 + r() * 0.34 });
-    for (let s = COAST.to + 30; s < TRACK_LENGTH; s += 26) {
-      if (inRange(s, METRO)) continue;
-      const side = r() < 0.5 ? 1 : -1;
-      const p = at(s, side * (17 + r() * 1.5));
-      if (clearance(p.x, p.z) > 16) out.push({ ...p, ry: r() * 6.28, scale: 0.75 + r() * 0.35 });
-    }
-    return out;
-  }, []);
+  const places = useMemo(palmPlaces, []);
   const bark = useMemo(() => surface("bark", { tint: 0.5, vertex: SWAY, key: "palm" }), []);
   return (
     <>
@@ -168,53 +158,8 @@ export function Palms() {
   );
 }
 
-/** A Padmini, split by what each part is made of. */
-export function taxiGeometry() {
-  const Y = "#f2b41b";
-  const K = "#131217";
-  const SILVER = "#e6e6ea";
-  const GLASS = "#141b21";
-  const wheels = [1, -1].flatMap((s) => [1.32, -1.3].map((z) => [s, z] as const));
-  return {
-    paint: merge([
-      box(1.62, 0.5, 4.2, 0, 0.62, 0, K), box(1.32, 0.09, 1.9, 0, 1.4, -0.16, Y), box(0.5, 0.17, 0.2, 0, 1.52, 0, "#fff3c9"),
-    ]),
-    glass: merge([
-      ...[1, -1].map((s) => box(0.05, 0.5, 2.1, s * 0.68, 1.12, -0.15, GLASS, 0, 0, s * 0.12)),
-      box(1.3, 0.5, 0.05, 0, 1.12, 0.93, GLASS, 0, -0.42), box(1.3, 0.5, 0.05, 0, 1.12, -1.26, GLASS, 0, 0.36),
-      ...[1, -1].flatMap((s) => [
-        tinted(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12).rotateX(Math.PI / 2).translate(s * 0.62, 0.7, 2.12), "#fff2cf"),
-        box(0.16, 0.12, 0.04, s * 0.68, 0.68, -2.12, "#c01818"),
-      ]),
-    ]),
-    chrome: merge([
-      ...[1, -1].map((s) => rod([-0.86, 0.46, s * 2.14], [0.86, 0.46, s * 2.14], 0.07, 0.07, SILVER, 14)),
-      ...[1, -1].map((s) => box(0.02, 0.035, 4, s * 0.82, 0.74, 0, SILVER)),
-      box(0.9, 0.2, 0.04, 0, 0.68, 2.12, "#b9b9be"),
-      ...[1, -1].map((s) => tinted(new THREE.TorusGeometry(0.112, 0.016, 8, 20).translate(s * 0.62, 0.7, 2.14), SILVER)),
-      ...[-0.5, 0.5].map((x) => rod([x, 1.55, -0.95], [x, 1.55, 0.6], 0.02, 0.02, SILVER)),
-      ...[-0.9, -0.4].map((z) => rod([-0.5, 1.55, z], [0.5, 1.55, z], 0.02, 0.02, SILVER)),
-      ...wheels.map(([s, z]) => tinted(new THREE.SphereGeometry(0.17, 16, 8).scale(0.3, 1, 1).translate(s * 0.83, 0.31, z), SILVER)),
-    ]),
-    rubber: merge(wheels.map(([s, z]) => tinted(new THREE.CylinderGeometry(0.31, 0.31, 0.2, 20).rotateZ(Math.PI / 2).translate(s * 0.74, 0.31, z), "#131315"))),
-  };
-}
-
-export function Taxis() {
-  const geo = useMemo(taxiGeometry, []);
-  const places = useMemo(() => {
-    const out: Place[] = OBSTACLES.map((o) => ({ x: o.x, z: o.z, ry: o.heading }));
-    // Parked on the service road, out of play
-    const r = rng(31);
-    for (let s = COAST.from + 30; s < COAST.to - 30; s += 19) if (r() < 0.62) out.push(at(s + r() * 5, -30.4, Math.PI));
-    return out;
-  }, []);
-  const mats = useMemo(() => ({
-    paint: withSurface(new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.05 }), "steel", { bump: 0.12, rough: 0.55, metal: 0 }),
-    chrome: chrome(),
-    rubber: surface("rubber", { metres: 0.3, rough: 1.6 }),
-    glass: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.04, metalness: 0, envMapIntensity: 1.4 }),
-  }), []);
+/** The abandoned taxis on the track are drawn with the other vehicles; these are the cones ahead of them. */
+export function Cones() {
   // Hazard cones ahead of each taxi that intrudes on the road
   const cone = useMemo(() => merge([
     tinted(new THREE.ConeGeometry(0.19, 0.62, 12).translate(0, 0.34, 0), (_x, y) => new THREE.Color(y > 0.24 && y < 0.42 ? "#ffffff" : "#ff5a14")), box(0.44, 0.04, 0.44, 0, 0.02, 0, "#ff5a14"),
@@ -222,10 +167,7 @@ export function Taxis() {
   const cones = useMemo(() => OBSTACLES.flatMap((o) => [4, 6.5, 9].map((d, i): Place => at(o.s - d, Math.sign(o.lateral) * (9.4 + i * 1.1)))), []);
   const coneMat = useMemo(() => surface("rubber", { metres: 0.5, bump: 0.6 }, { emissive: "#ff5a14", emissiveIntensity: 0.12 }), []);
   return (
-    <>
-      {(["paint", "chrome", "rubber", "glass"] as const).map((k) => <Instances key={k} geometry={geo[k]} material={mats[k]} places={places} castShadow={k === "paint"} />)}
-      <Instances geometry={cone} material={coneMat} places={cones} castShadow />
-    </>
+    <Instances geometry={cone} material={coneMat} places={cones} castShadow />
   );
 }
 
@@ -454,7 +396,7 @@ export function Gantry() {
 /** Bus shelters, billboards on scaffolds, corner chevrons and the evening crowd on the sea wall. */
 export function Street() {
   const a = useAtmosphere();
-  const mats = useMemo(() => ({ steel: surface("steel", { bump: 0.6 }), chrome: chrome(), cloth: surface("canvas", { metres: 0.35, bump: 0.7 }) }), []);
+  const mats = useMemo(() => ({ steel: surface("steel", { bump: 0.6 }), chrome: chrome() }), []);
   const lit = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), []);
   useEffect(() => void lit.color.setScalar(0.7 + a.lamps * 0.8), [a, lit]);
 
@@ -473,7 +415,7 @@ export function Street() {
     c.font = `46px "Yatra One", sans-serif`;
     c.fillText("बस थांबा  ·  Marine Plaza  ·  123  ·  103", 512, 36);
   }), []);
-  const shelters = useMemo(() => [170, 520, 880, 1110].map((s) => at(s, -15.6, Math.PI / 2)).concat([2320, 2660, 3080].map((s) => at(s, 16, -Math.PI / 2))), []);
+  const shelters = useMemo(() => SHELTERS.map(([s, l]) => at(s, l, (-Math.sign(l) * Math.PI) / 2)), []);
   const shelterSign = useMemo(() => tinted(new THREE.PlaneGeometry(6.9, 0.42).translate(0, 2.75, 1.17)), []);
   const signMat = useMemo(() => new THREE.MeshBasicMaterial({ map: shelterText }), [shelterText]);
 
@@ -497,22 +439,6 @@ export function Street() {
     return merge(parts);
   }, []);
 
-  const person = useMemo(() => merge([
-    tinted(new THREE.CapsuleGeometry(0.2, 0.55, 3, 8).translate(0, 1.05, 0)), tinted(new THREE.SphereGeometry(0.13, 8, 6).translate(0, 1.6, 0), "#6b4632"),
-    box(0.15, 0.7, 0.16, 0.1, 0.35, 0, "#2b2a33"), box(0.15, 0.7, 0.16, -0.1, 0.35, 0, "#2b2a33"),
-  ]), []);
-  const crowd = useMemo(() => {
-    const r = rng(55);
-    const cols = ["#e0483c", "#f3c53a", "#3aa0a8", "#e9e2d4", "#c65aa0", "#4a68b8", "#f08a4b", "#6bb36b"];
-    const out: Place[] = [];
-    for (let s = 20; s < COAST.to; s += 5) {
-      if (r() < 0.45) continue;
-      const seated = r() < 0.6;
-      const p = at(s + r() * 3, seated ? 22.9 : 16 + r() * 5);
-      out.push({ ...p, y: seated ? 0.45 : 0.16, ry: r() * 6.28, scale: 0.9 + r() * 0.2, color: cols[Math.floor(r() * cols.length)] });
-    }
-    return out;
-  }, []);
   return (
     <>
       <Instances geometry={shelter} material={mats.steel} places={shelters} castShadow />
@@ -520,7 +446,6 @@ export function Street() {
       <Instances geometry={shelterLit} material={lit} places={shelters} />
       <Instances geometry={shelterSign} material={signMat} places={shelters} />
       <mesh geometry={chev}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(1 + a.lamps * 0.7)} side={THREE.DoubleSide} toneMapped={false} /></mesh>
-      <Instances geometry={person} material={mats.cloth} places={crowd} castShadow layer={1} />
       <Billboards />
     </>
   );
@@ -565,7 +490,7 @@ function Billboards() {
     ];
   }, []);
   const steel = useMemo(() => surface("steel"), []);
-  const spots = [[300, -36], [700, -36], [1040, -36], [1300, 21], [1600, 22], [2290, 23], [2560, -22], [2960, 23], [3330, 22]] as const;
+  const spots = HOARDINGS;
   const scaffold = useMemo(() => merge([
     ...[-4, 4].map((x) => rod([x, 0, 0], [x, 9, 0], 0.16, 0.16, "#57525a")), box(11.4, 5.2, 0.3, 0, 8.6, 0, "#2c2930"), box(11.4, 0.12, 0.8, 0, 5.9, 0.5, "#57525a"),
   ]), []);

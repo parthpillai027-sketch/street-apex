@@ -160,8 +160,8 @@ export function GhostCar() {
     const h = ref.current;
     if (!h) return;
     const v = rt.ghostView;
-    // Fade out of the way when it is right on top of the player.
-    h.group.visible = !!v && Math.hypot(v.x - rt.view.x, v.z - rt.view.z) > 3.5;
+    // Gone before its bodywork could touch the player's: two cars must never share a space.
+    h.group.visible = !!v && Math.hypot(v.x - rt.view.x, v.z - rt.view.z) > 6.7;
     if (!v) return;
     h.group.position.set(v.x, 0, v.z);
     h.group.rotation.y = v.heading;

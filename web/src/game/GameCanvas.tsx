@@ -12,7 +12,8 @@ import { autopilot, createCar, trackPoint } from "@apex/shared";
 import { rt } from "./runtime";
 import { useGame, type Quality } from "./store";
 import { City, Land } from "./world/City";
-import { Gantry, Lamps, Metro, Mist, Neon, Palms, Street, Taxis } from "./world/Props";
+import { Cones, Gantry, Lamps, Metro, Mist, Neon, Palms, Street } from "./world/Props";
+import { Crowd } from "./world/Crowd";
 import { Road } from "./world/Road";
 import { Sea } from "./world/Sea";
 import { Sky } from "./world/Sky";
@@ -52,7 +53,8 @@ function World() {
       <City />
       <Lamps />
       <Palms />
-      <Taxis />
+      <Crowd />
+      <Cones />
       <Metro />
       <Neon />
       <Gantry />

@@ -6,7 +6,8 @@ import { useAtmosphere } from "../atmosphere";
 import { Instances } from "../Instances";
 import { surface, withSurface } from "../pbr";
 import { box, canvasTexture, merge, rng, rod, tinted, type Place } from "../geo";
-import { COAST, buildLots } from "./layout";
+import { COAST } from "./layout";
+import { BLOCKS, KINDS, LOOPS, coastline, getStreet, type Kind } from "./street";
 
 const BAY = 3.2;
 const FLOOR = 3.4;
@@ -157,23 +158,25 @@ function slab(fp: [number, number][], y: number, h: number, paint: string) {
   return tinted(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y, 0), paint);
 }
 
-interface Kind {
-  w: number;
-  d: number;
-  floors: number;
-  radius: number;
-  style: "deco" | "corner" | "chawl" | "tower";
-}
-const KINDS: Kind[] = [
-  { w: 25.6, d: 16, floors: 6, radius: 5, style: "deco" },
-  { w: 19.2, d: 16, floors: 7, radius: 6.4, style: "corner" },
-  { w: 32, d: 16, floors: 5, radius: 3.5, style: "deco" },
-  { w: 22.4, d: 16, floors: 6, radius: 0, style: "deco" },
-  { w: 28.8, d: 12.8, floors: 4, radius: 0, style: "chawl" },
-  { w: 22.4, d: 16, floors: 11, radius: 3, style: "tower" },
-  { w: 25.6, d: 19.2, floors: 19, radius: 0, style: "tower" },
-  { w: 19.2, d: 19.2, floors: 27, radius: 5, style: "tower" },
-];
+/** Weather on a wall: rain streaks under every ledge, soot at street level, and no two houses with the same windows. */
+const HOUSE = "varying vec2 vHouse; varying vec3 vWall;";
+const WEATHER = {
+  vertex: { head: HOUSE, uniforms: {}, body: `
+    #ifdef USE_INSTANCING
+      vHouse=fract(sin(vec2(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)),dot(instanceMatrix[3].xz,vec2(39.346,11.135))))*43758.5453);
+      vWall=vec3(position.x+position.z,position.y,0.)*length(instanceMatrix[1].xyz);
+      #if defined(USE_MAP)&&!defined(FAR_BLOCK)
+        vMapUv+=floor(vHouse*8.)/8.; vEmissiveMapUv=vMapUv;
+      #endif
+    #endif` },
+  head: `${HOUSE} float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+    float soft(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y); }`,
+  colour: `{ vec2 q=vWall.xy+vHouse*50.; float streak=smoothstep(.42,.95,soft(vec2(q.x*1.9,q.y*.16))*.75+soft(vec2(q.x*6.,q.y*.4))*.35);
+      float patchy=soft(q*.33); float soot=1.-smoothstep(3.,9.,vWall.y);
+      float age=.25+.75*vHouse.x;
+      diffuseColor.rgb*=1.-age*clamp(streak*.42+soot*.22+smoothstep(.55,.9,patchy)*.22,0.,.62);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.86,.8,.68),age*patchy*.6); }`,
+};
 
 function buildKind(k: Kind, seed: number) {
   const ground = 4.2;
@@ -187,7 +190,18 @@ function buildKind(k: Kind, seed: number) {
   const light = "#fffaf0";
   trim.push(slab(footprint(k.w, k.d, k.radius, -0.5), 0, ground, "#6d5f5c"));
   trim.push(slab(footprint(k.w, k.d, k.radius, 1.1), ground - 0.35, 0.4, light));
-  if (k.style === "tower") {
+  if (k.style === "old") {
+    // Timber balconies on every floor under a tiled roof
+    const z = k.d / 2;
+    for (let f = 0; f < k.floors; f++) {
+      const y = ground + f * FLOOR;
+      trim.push(box(k.w - 0.5, 0.14, 1.15, 0, y + 0.02, z + 0.56, "#6a4a36"), box(k.w - 0.5, 0.07, 0.07, 0, y + 1.02, z + 1.08, "#5b3d2b"), box(k.w - 0.5, 0.06, 0.05, 0, y + 0.2, z + 1.08, "#5b3d2b"));
+      for (let x = -k.w / 2 + 0.45; x < k.w / 2 - 0.3; x += 0.42) trim.push(box(0.045, 0.85, 0.045, x, y + 0.6, z + 1.08, "#6f4c35"));
+    }
+    for (let x = -k.w / 2 + 0.4; x <= k.w / 2; x += (k.w - 0.8) / Math.round(k.w / 3.2)) trim.push(box(0.16, k.floors * FLOOR, 0.16, x, ground + (k.floors * FLOOR) / 2, z + 1.06, "#5b3d2b"));
+    const gable = new THREE.Shape([[-k.d / 2 - 1.5, 0], [k.d / 2 + 0.7, 0], [0, 3.1]].map(([a, b]) => new THREE.Vector2(a, b)));
+    trim.push(tinted(new THREE.ExtrudeGeometry(gable, { depth: k.w + 0.3, bevelEnabled: false }).rotateY(-Math.PI / 2).rotateY(Math.PI).translate(-k.w / 2 - 0.15, top, 0), "#8c4a34"));
+  } else if (k.style === "tower") {
     for (let f = 4; f < k.floors; f += 5) trim.push(slab(footprint(k.w, k.d, k.radius, 0.25), ground + f * FLOOR, 0.5, light));
     trim.push(slab(footprint(k.w, k.d, k.radius, 0.3), top, 1.1, light), box(k.w * 0.4, 3.4, k.d * 0.4, 0, top + 2.4, 0, "#bfb6ae"));
     trim.push(rod([2, top + 3, 0], [2, top + 13, 0], 0.16, 0.05, "#77706e"));
@@ -222,21 +236,27 @@ function buildKind(k: Kind, seed: number) {
 
 export function City() {
   const a = useAtmosphere();
-  const lots = useMemo(() => buildLots(KINDS), []);
+  const { lots, blocks } = useMemo(getStreet, []);
   const kinds = useMemo(() => KINDS.map(buildKind), []);
   const mats = useMemo(() => {
     const t = facadeTextures();
-    return {
-      facade: withSurface(new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.glow, emissive: "#ffffff" }), "plaster", {
-        key: "facade",
+    const facade = (far: boolean) => withSurface(new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.glow, emissive: "#ffffff" }), "plaster", {
+        key: `facade${far}`,
+        // Far blocks are one stretched box each: count their windows from their real size, and leave the roof bare
+        vertex: far ? { ...WEATHER.vertex, body: `#define FAR_BLOCK\n${WEATHER.vertex.body}
+          { vec3 sz=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vec2 bays=max(vec2(1.),floor(vec2(abs(normal.z)>.5?sz.x:sz.z,sz.y)/vec2(3.2,3.4)+.5));
+            vMapUv=normal.y>.5||position.y>1.?vec2(.004):(uv*bays+floor(vHouse*8.))/8.; vEmissiveMapUv=vMapUv; vWall=vec3((position.x+position.z)*sz.x,position.y*sz.y,0.); }` } : WEATHER.vertex,
         fragment: {
           uniforms: { uGlass: { value: t.glass } },
-          head: "uniform sampler2D uGlass;",
-          colour: "float glass=texture2D(uGlass,vMapUv).r; diffuseColor.rgb=mix(diffuseColor.rgb,sampledDiffuseColor.rgb*.45,glass); pbrBump*=1.-glass; pbrA.r=mix(pbrA.r,1.,glass);",
+          head: `uniform sampler2D uGlass; ${WEATHER.head}`,
+          colour: WEATHER.colour + "float glass=texture2D(uGlass,vMapUv).r; diffuseColor.rgb=mix(diffuseColor.rgb,sampledDiffuseColor.rgb*.45,glass); pbrBump*=1.-glass; pbrA.r=mix(pbrA.r,1.,glass);",
           rough: "roughnessFactor=mix(roughnessFactor,.08,glass); metalnessFactor=glass*.35;",
         },
-      }),
-      trim: surface("plaster"),
+      });
+    return {
+      facade: facade(false),
+      far: facade(true),
+      trim: surface("plaster", { key: "trim", vertex: WEATHER.vertex, fragment: { head: WEATHER.head, colour: WEATHER.colour } }),
       // Sun-bleached patches and grime come from the same maps read at a much larger scale
       canvas: surface("canvas", {
         key: "awning", bump: 1.4,
@@ -250,11 +270,12 @@ export function City() {
     };
   }, []);
   useEffect(() => {
-    mats.facade.emissiveIntensity = a.windows * 1.5;
+    mats.facade.emissiveIntensity = mats.far.emissiveIntensity = a.windows * 1.5;
     mats.glass.color.setScalar(0.5 + a.windows * 0.75);
   }, [a, mats]);
 
-  const byKind = useMemo(() => KINDS.map((_, v) => lots.filter((l) => l.variant === v).map((l): Place => ({ x: l.x, z: l.z, ry: l.ry, color: l.color }))), [lots]);
+  const byKind = useMemo(() => KINDS.map((_, v) => lots.filter((l) => l.variant === v).map((l): Place => ({ x: l.x, z: l.z, ry: l.ry, color: l.color, scale: l.scale }))), [lots]);
+  const block = useMemo(() => merge([tinted(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)), tinted(new THREE.BoxGeometry(0.24, 0.16, 0.3).translate(0.2, 1.08, -0.15)), tinted(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 6).translate(-0.26, 1.05, 0.22), "#26272c")]), []);
   return (
     <>
       {kinds.map((k, i) => {
@@ -269,6 +290,7 @@ export function City() {
           </group>
         );
       })}
+      <Instances geometry={block} material={mats.far} places={blocks} castShadow receiveShadow />
       <Skyline facade={mats.facade} />
     </>
   );
@@ -336,15 +358,7 @@ function Skyline({ facade }: { facade: THREE.Material }) {
 /** Land, promenade, median and service road. */
 export function Land() {
   const land = useMemo(() => {
-    const pts: THREE.Vector2[] = [];
-    const push = (x: number, z: number) => pts.push(new THREE.Vector2(x, -z));
-    const edge = 24.5;
-    // Shoreline follows the outside of the circuit from the southern hairpin to the northern one
-    for (let s = TRACK_LENGTH - 60; s < TRACK_LENGTH + 1450; s += 8) {
-      const p = trackPoint(s, edge);
-      push(p.x, p.z);
-    }
-    for (const [x, z] of [[-240, -860], [-520, -800], [-820, -700], [-1080, -540], [-1230, -470], [-1330, -560], [-1300, -1900], [2300, -1900], [2300, 1900], [-420, 1900], [-330, 1040], [-210, 760], [-120, 690]] as const) push(x, z);
+    const pts = coastline().map(([x, z]) => new THREE.Vector2(x, -z));
     // Nothing under the road: potholes go deeper than this
     const loop = (lateral: number) => Array.from({ length: Math.ceil(TRACK_LENGTH / 6) }, (_, i) => {
       const p = trackPoint(i * 6, lateral);
@@ -355,20 +369,21 @@ export function Land() {
     return new THREE.ShapeGeometry([outside, new THREE.Shape(loop(-WALL_AT))]).rotateX(-Math.PI / 2);
   }, []);
   const ribbon = useMemo(() => {
-    const make = (l0: number, l1: number, y: number) => {
+    // Flat strips, all wound to face up. A strip is a list of [left x, z, right x, z] rungs.
+    const strips = (list: { y: number; rungs: number[][]; loop?: boolean; line?: [number, number] }[]) => {
       const pos: number[] = [];
       const uv: number[] = [];
       const idx: number[] = [];
-      const from = -60;
-      const n = Math.round((COAST.to + 90 - from) / 4);
-      for (let i = 0; i <= n; i++) {
-        const s = from + i * 4;
-        for (const l of [l0, l1]) {
-          const p = trackPoint(s, l);
-          pos.push(p.x, y, p.z);
-          uv.push(l / 3, s / 3);
-        }
-        if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      for (const { y, rungs, loop, line = [99, 99] } of list) {
+        const base = pos.length / 3;
+        rungs.forEach(([ax, az, bx, bz], i) => {
+          pos.push(ax!, y, az!, bx!, y, bz!);
+          // Metres either side of the painted line, and metres along
+          uv.push(line[0], i * 4, line[1], i * 4);
+          if (i === rungs.length - 1 && !loop) return;
+          const [a, b] = [base + i * 2, base + ((i + 1) % rungs.length) * 2];
+          idx.push(a, a + 1, b, a + 1, b + 1, b);
+        });
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -377,7 +392,36 @@ export function Land() {
       g.computeVertexNormals();
       return g;
     };
-    return { promenade: make(13.6, 22.4, 0.16), median: make(-20.5, -13.6, 0.2), service: make(-32, -20.5, 0.02) };
+    const run = (s0: number, s1: number, l0: number, l1: number, y: number, line = 99) => ({
+      y, line: [l0 - line, l1 - line] as [number, number], rungs: Array.from({ length: Math.max(2, Math.ceil((s1 - s0) / 4) + 1) }, (_, i, all = Math.max(1, Math.ceil((s1 - s0) / 4))) => {
+        const [a, b] = [trackPoint(s0 + ((s1 - s0) * i) / all, l0), trackPoint(s0 + ((s1 - s0) * i) / all, l1)];
+        return [a.x, a.z, b.x, b.z];
+      }),
+    });
+    const lane = 2.1;
+    const lanes = LOOPS.map((l) => {
+      const n = l.x.length;
+      return { y: 0, loop: true, rungs: Array.from({ length: Math.floor(n / 2) }, (_, i) => {
+        const [k, a, b] = [i * 2, (i * 2 + n - 2) % n, (i * 2 + 2) % n];
+        const d = Math.hypot(l.x[b]! - l.x[a]!, l.z[b]! - l.z[a]!);
+        const [tx, tz] = [(l.x[b]! - l.x[a]!) / d, (l.z[b]! - l.z[a]!) / d];
+        return [l.x[k]! + tz * lane, l.z[k]! - tx * lane, l.x[k]! - tz * lane, l.z[k]! + tx * lane];
+      }) };
+    });
+    // Footpaths stop where a cross street comes through
+    const walks = [[-1, COAST.from, COAST.to + 60, 32.1, 38], [1, 1465, TRACK_LENGTH - 120, 27.2, 31.6], [-1, 1290, TRACK_LENGTH - 50, 27.2, 31.6]].flatMap(([side, from, to, l0, l1]) => {
+      const ends = BLOCKS.filter((b) => b.side === side && b.from > from! - 60 && b.to < to! + 60).flatMap((b) => [b.from - 2.6, b.from + 6.6, b.to - 6.6, b.to + 2.6]);
+      const stops = [from!, ...ends, to!];
+      const out = [];
+      for (let i = 0; i < stops.length; i += 2) if (stops[i + 1]! - stops[i]! > 1) out.push(run(stops[i]!, stops[i + 1]!, side! > 0 ? l1! : -l0!, side! > 0 ? l0! : -l1!, 0.16));
+      return out;
+    });
+    return {
+      promenade: strips([run(-60, COAST.to + 90, 22.4, 13.6, 0.16), ...walks]),
+      median: strips([run(-60, COAST.to + 90, -13.6, -20.5, 0.2)]),
+      service: strips([run(-60, COAST.to + 90, -20.5, -32.1, 0, -24.7), run(1455, TRACK_LENGTH - 100, 27.2, 13.4, 0, 21.6), run(1280, TRACK_LENGTH - 40, -13.4, -27.2, 0, -21.6)]),
+      lanes: strips(lanes),
+    };
   }, []);
   const seawall = useMemo(() => {
     const parts: THREE.BufferGeometry[] = [];
@@ -407,7 +451,16 @@ export function Land() {
       land: surface("concrete", { metres: 9 }, { ...flat, color: "#4a4548" }),
       paving: surface("paving", { tint: 0.35 }, { ...flat, color: "#a8998b" }),
       grass: surface("grass", { tint: 0.3 }, { ...flat, color: "#34502f" }),
-      service: surface("asphalt", {}, { ...flat, color: "#34333a" }),
+      // Worn dashes between the lanes, oil down the middle of each, and dust gathering at the kerbs
+      service: surface("asphalt", {
+        key: "street", vertex: { head: "varying vec2 vLane;", body: "vLane=uv;", uniforms: {} },
+        fragment: { head: "varying vec2 vLane;", colour: `float across=abs(vLane.x), aged=dot(pbrC/uPbrMean,vec3(.33));
+          diffuseColor.rgb*=1.-.28*smoothstep(1.1,.2,abs(across-1.6));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.21,.15)*aged,smoothstep(2.2,6.,across)*.5*step(across,50.));
+          float dash=step(across,.07)*step(fract(vLane.y/9.),.36)+step(abs(across-3.15),.05); float px=fwidth(vLane.x);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.6,.55),clamp(dash,0.,1.)*smoothstep(.62,1.1,aged)*.7*(1.-smoothstep(.1,.5,px)));` },
+      }, { ...flat, color: "#5b5654" }),
+      lanes: surface("asphalt", {}, { ...flat, color: "#544f4d", polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
     };
   }, []);
   return (
@@ -416,6 +469,8 @@ export function Land() {
       <mesh geometry={ribbon.promenade} material={mats.paving} receiveShadow layers={1} />
       <mesh geometry={ribbon.median} material={mats.grass} receiveShadow layers={1} />
       <mesh geometry={ribbon.service} material={mats.service} receiveShadow layers={1} />
+      {/* Same height as the streets it joins, so it is simply painted after them */}
+      <mesh geometry={ribbon.lanes} material={mats.lanes} renderOrder={1} receiveShadow layers={1} />
       <mesh geometry={seawall} material={mats.concrete} />
       <Instances geometry={tetra} material={mats.concrete} places={tetras} layer={1} />
     </>

@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
-  CARS, NO_INPUT, PHYSICS_DT, RACE_LAPS, autopilot, collideWithCar, resetToTrack, slipstreamFrom, stepCar, trackPoint, wrapAngle, type OtherCar,
+  CARS, NO_INPUT, PHYSICS_DT, RACE_LAPS, autopilot, collideWithCar, pushClear, resetToTrack, slipstreamFrom, stepCar, trackPoint, wrapAngle, type OtherCar,
 } from "@apex/shared";
 import { audio } from "./audio";
 import { readInput } from "./input";
@@ -67,6 +67,15 @@ export function Simulation() {
     rt.view.x = rt.prev.x + (c.x - rt.prev.x) * u;
     rt.view.z = rt.prev.z + (c.z - rt.prev.z) * u;
     rt.view.heading = rt.prev.heading + wrapAngle(c.heading - rt.prev.heading) * u;
+
+    for (const o of others) {
+      const d = pushClear(rt.view, o);
+      if (!d) continue;
+      for (const b of [rt.view, c, rt.prev]) {
+        b.x += d.x;
+        b.z += d.z;
+      }
+    }
 
     if (racing) {
       if (rt.clock >= 0 && !rt.finished) {

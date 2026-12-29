@@ -2,7 +2,7 @@
 
 Open-wheel street racing on Marine Drive, in the browser. Solo time trials against your own ghost, and three-lap races for up to four drivers over Socket.io.
 
-Models, liveries, signs and sound are generated in code. The skies are real HDR photos and the surfaces are photographed materials, all CC0; `sources.txt` lists where every file came from. The road surface is real geometry: one height map in `shared/src/surface.ts` shapes the mesh and moves the wheels.
+Models, liveries, signs and sound are generated in code. The skies are real HDR photos and the surfaces are photographed materials, all CC0; `sources.txt` lists where every file came from. The road surface is real geometry: one height map in `shared/src/surface.ts` shapes the mesh and moves the wheels. The street round it is planned in `web/src/game/world/street.ts` and drawn by `Crowd.tsx` with one InstancedMesh per kind of object.
 
 ## Run it
 
@@ -36,6 +36,7 @@ Open <http://localhost:3000>. `dev` starts both processes: Next.js on port 3000 
 | `npm run db:reset` | **Deletes all data**, then migrates and seeds |
 | `npm run db:studio` | Browse the database |
 | `npm test` | Physics, lap timing, netcode, race rules, live sockets |
+| `npm run check:traffic` | Proves no two vehicles can overlap: parked, moving (for all time) and race cars in crashes |
 | `npm run typecheck` | TypeScript across all packages |
 
 With `npm run dev` running, <http://localhost:3000/studio?view=rear> shows one car under the real skies; add `&sky=golden`, `dusk` or `midnight`. Drag to orbit; `view` also takes `rearlow`, `quarter`, `side`, `front` and `top`, and `car` takes `malabar`, `bandra`, `colaba` or `worli`.

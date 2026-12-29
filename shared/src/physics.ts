@@ -141,7 +141,10 @@ export function stepCar(c: CarState, input: CarInput, spec: CarSpec, dt: number,
   c.x += c.vx * dt;
   c.z += c.vz * dt;
 
-  if (solids) for (const o of OBSTACLES) if (Math.abs(deltaS(o.s, c.s)) < 10) hitCircle(c, o.hitX, o.hitZ, o.hitR + 1.05, 0, 0, 1);
+  if (solids) for (const o of OBSTACLES) if (Math.abs(deltaS(o.s, c.s)) < 10) {
+    hitCircle(c, o.hitX, o.hitZ, o.hitR + 1.05, 0, 0, 1);
+    hitBox(c, o, TAXI_BOX, 0, 0, 1);
+  }
 
   // Walls
   let p = projectToTrack(c.x, c.z, c.trackIndex);
@@ -211,19 +214,55 @@ export interface OtherCar {
   vz: number;
 }
 
-/** Each car is two circles. Both peers resolve half, so contact feels mutual. */
-export function collideWithCar(c: CarState, o: OtherCar): boolean {
-  if ((c.x - o.x) ** 2 + (c.z - o.z) ** 2 > 40) return false;
-  let hit = false;
-  for (const a of [1.35, -1.35]) {
-    for (const b of [1.35, -1.35]) {
-      hit = hitCircle(
-        c, o.x + Math.sin(o.heading) * b, o.z + Math.cos(o.heading) * b, 2.05, o.vx, o.vz, 0.5,
-        c.x + Math.sin(c.heading) * a, c.z + Math.cos(c.heading) * a,
-      ) || hit;
+export interface Box {
+  x: number;
+  z: number;
+  heading: number;
+}
+/** Half width and half length of the drawn bodywork, with a finger of air round it */
+export const CAR_BOX = [1.04, 3.12] as const;
+const TAXI_BOX = [0.95, 2.3] as const;
+const push = { x: 0, z: 0, depth: 0 };
+
+/** Shortest way out of one rectangle for another: true and fills push when they overlap. */
+function overlap(a: Box, ah: readonly [number, number], b: Box, bh: readonly [number, number]) {
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  push.depth = Infinity;
+  for (let i = 0; i < 4; i++) {
+    const h = (i < 2 ? a.heading : b.heading) + (i % 2 ? Math.PI / 2 : 0);
+    const ux = Math.sin(h);
+    const uz = Math.cos(h);
+    const d = dx * ux + dz * uz;
+    const [ca, sa, cb, sb] = [Math.cos(a.heading - h), Math.sin(a.heading - h), Math.cos(b.heading - h), Math.sin(b.heading - h)];
+    const depth = ah[1] * Math.abs(ca) + ah[0] * Math.abs(sa) + bh[1] * Math.abs(cb) + bh[0] * Math.abs(sb) - Math.abs(d);
+    if (depth <= 0) return false;
+    if (depth < push.depth) {
+      push.depth = depth;
+      push.x = d < 0 ? -ux : ux;
+      push.z = d < 0 ? -uz : uz;
     }
   }
-  return hit;
+  return true;
+}
+
+function hitBox(c: CarState, o: Box, half: readonly [number, number], ovx: number, ovz: number, share: number) {
+  if (!overlap(c, CAR_BOX, o, half)) return false;
+  // Same bounce as a circle whose edge lies along the contact
+  hitCircle(c, c.x - push.x, c.z - push.z, 1 + push.depth, ovx, ovz, share);
+  return true;
+}
+
+/** The two cars' bodywork as rectangles, so nothing passes through anything. Both peers resolve half, so contact feels mutual. */
+export function collideWithCar(c: CarState, o: OtherCar): boolean {
+  if ((c.x - o.x) ** 2 + (c.z - o.z) ** 2 > 44) return false;
+  return hitBox(c, o, CAR_BOX, o.vx, o.vz, 0.5);
+}
+
+/** What is left of an overlap once a frame's physics is done, taken entirely by this car before it is drawn. */
+export function pushClear(view: Box, o: Box): { x: number; z: number } | null {
+  if ((view.x - o.x) ** 2 + (view.z - o.z) ** 2 > 44 || !overlap(view, CAR_BOX, o, CAR_BOX)) return null;
+  return { x: push.x * push.depth, z: push.z * push.depth };
 }
 
 /** 0..1 tow from the best-placed car ahead. */

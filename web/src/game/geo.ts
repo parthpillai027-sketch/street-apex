@@ -263,6 +263,9 @@ export interface Place {
   ry?: number;
   scale?: number | [number, number, number];
   color?: string;
+  /** 0 clean .. 1 filthy, and a random number for everything else that should differ */
+  dirt?: number;
+  seed?: number;
 }
 const M = new THREE.Matrix4();
 const Q = new THREE.Quaternion();
