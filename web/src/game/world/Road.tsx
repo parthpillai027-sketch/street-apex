@@ -2,47 +2,14 @@
 import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { TRACK, TRACK_LENGTH, WALL_AT, trackPoint } from "@apex/shared";
+import { TRACK_LENGTH, WALL_AT } from "@apex/shared";
 import { U } from "../atmosphere";
 import { useGame } from "../store";
+import { damageTexture, roadChunks } from "./roadMesh";
 import { PBR_GLSL, lite, surface, surfaceMaps } from "../pbr";
 import { NOISE } from "./glsl";
 import { sweep } from "../geo";
-
-function roadGeometry() {
-  const n = TRACK.samples.length;
-  const lats = [-WALL_AT - 0.3, -6, 0, 6, WALL_AT + 0.3];
-  const pos: number[] = [];
-  const road: number[] = [];
-  const idx: number[] = [];
-  // How kerby the edge is here: looks a little ahead and behind so kerbs lead into corners.
-  const kerb = (s: number) => {
-    let k = 0;
-    for (let d = -36; d <= 36; d += 6) k = Math.max(k, Math.abs(trackPoint(s + d).k));
-    return k > 1 / 330 ? 1 : 0;
-  };
-  for (let i = 0; i <= n; i++) {
-    const s = i * TRACK.step;
-    const p = trackPoint(s);
-    const k = kerb(s);
-    for (const l of lats) {
-      pos.push(p.x + p.tz * l, 0, p.z - p.tx * l);
-      road.push(l, s, k);
-    }
-  }
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < lats.length - 1; j++) {
-      const a = i * lats.length + j;
-      const b = a + lats.length;
-      idx.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("aRoad", new THREE.Float32BufferAttribute(road, 3));
-  g.setIndex(idx);
-  g.setAttribute("normal", new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  return g;
-}
+import { Stones } from "./Stones";
 
 const R = {
   uReflect: { value: null as THREE.Texture | null },
@@ -51,20 +18,82 @@ const R = {
   uLen: { value: TRACK_LENGTH },
 };
 
-/** Wet asphalt with painted markings, all analytic so it stays sharp at any distance. */
-function roadMaterial() {
+const gravelUniforms = () => {
+  const g = surfaceMaps("gravel");
+  return { uGravC: g.uPbrC, uGravN: g.uPbrN, uGravA: g.uPbrA, uDamage: { value: damageTexture() }, uSunDir: U.uSunDir };
+};
+
+/** Map texel: height (of full depth), slope along u and v, openness to the sky. vMap turns road axes into map axes. */
+const HOLE_HEAD = /* glsl */ `
+precision highp sampler2DArray;
+uniform sampler2DArray uDamage; uniform sampler2D uGravC,uGravN,uGravA; uniform vec3 uSunDir;
+varying vec4 vHole,vMap; varying vec2 vDir;
+vec3 holeN; float exposed,holeAo,holeSun;
+float holeAt(vec2 q){ return textureLod(uDamage,vec3(q*.5+.5,floor(vHole.z+.5)),0.).r*vHole.w*step(max(abs(q.x),abs(q.y)),1.); }
+`;
+const HOLE_COLOUR = /* glsl */ `
+{
+  float layer=floor(vHole.z+.5); vec2 q=vHole.xy;
+  float on=step(max(abs(q.x),abs(q.y)),1.);
+  vec4 H=texture(uDamage,vec3(q*.5+.5,layer))*on; H.a=mix(1.,H.a,on);
+  float h=H.r*vHole.w;
+  vec2 g=H.gb*vHole.w; float gs=g.x*vMap.x+g.y*vMap.z, gl2=g.x*vMap.y+g.y*vMap.w;
+  vec3 T=vec3(vDir.x,0.,vDir.y), L=vec3(vDir.y,0.,-vDir.x);
+  holeN=normalize(vec3(0.,1.,0.)-T*gs-L*gl2);
+  holeAo=H.a;
+  // March towards the sun through the height map: the near wall shades the floor, the far wall catches the light
+  vec3 sun=normalize(vec3(uSunDir.x,max(uSunDir.y,.2),uSunDir.z));
+  vec2 flat2=vec2(dot(sun,T),dot(sun,L)); float run=length(flat2); flat2/=max(run,1e-4);
+  float rise=sun.y/max(run,1e-4);
+  vec2 dq=vec2(flat2.x*vMap.x+flat2.y*vMap.y,flat2.x*vMap.z+flat2.y*vMap.w);
+  float far=clamp((.012-h)/rise,0.,1.1); holeSun=1.;
+  if(uPbrLite<.5&&far>.02) for(int i=1;i<=14;i++){
+    float t=far*pow(float(i)/14.,1.4);
+    holeSun=min(holeSun,1.-smoothstep(.0,.012+t*.035,holeAt(q+dq*t)-h-t*rise));
+  }
+  float hole=step(layer,5.5);
+  // Base course shows below the tar; the tar itself is a dark band at the top of the wall
+  exposed=hole*smoothstep(.02,.034,-h);
+  // Seen from above on the floor and from the side on the walls, so nothing smears down them
+  vec2 guv=vWp.xz*1.1; vec3 side=vec3(vWp.x,vWp.y+h,vWp.z)*1.1;
+  vec3 w3=abs(holeN); w3=w3*w3*w3; w3/=w3.x+w3.y+w3.z;
+  vec3 gc=texture2D(uGravC,guv).rgb*w3.y+texture2D(uGravC,side.zy).rgb*w3.x+texture2D(uGravC,side.xy).rgb*w3.z;
+  float gl=dot(gc,vec3(.3,.5,.2)); gc=mix(vec3(gl),gc,.25)*vec3(1.12,1.,.86); gc*=.55+gl*3.2;
+  vec3 cut=vec3(.022,.021,.022)*(.7+.6*dot(stone,vec3(.333)));
+  c=mix(c,cut,smoothstep(.004,.012,-h)*mix(.8,1.,hole));
+  c=mix(c,gc,exposed);
+  // Fresh tar in the patches
+  float tar=step(9.5,layer)*smoothstep(.002,.007,h);
+  c=mix(c,vec3(.026,.026,.029)*(.6+.4*stone),tar*.9);
+  float gone=max(smoothstep(.003,.009,-h),tar);
+  paintMask*=1.-gone; wet*=1.-gone;
+  pbrN=mix(pbrN,(texture2D(uGravN,guv).xyz*2.-1.)*vec3(1.8*w3.y,1.8*w3.y,1.),exposed); pbrA=mix(pbrA,texture2D(uGravA,guv).rgb,exposed);
+  pbrA.g=mix(pbrA.g,.62,tar);
+}`;
+/** Headlights still reach in at night, so the sun's shadow counts for less as the lamps come up. */
+const HOLE_LIGHT = /* glsl */ `
+  { float k=mix(1.,holeSun,1.-.5*min(uLamps,1.)); reflectedLight.directDiffuse*=k; reflectedLight.directSpecular*=k;
+    reflectedLight.indirectDiffuse*=holeAo; reflectedLight.indirectSpecular*=holeAo; }`;
+
+/**
+ * Wet asphalt with painted markings, all analytic so it stays sharp at any distance.
+ * The broken version is for cells with damage in them: the mesh is already pushed into shape there,
+ * and the same height map gives per-pixel slopes, the shadow a hole casts into itself, and what is exposed.
+ */
+function roadMaterial(broken: boolean) {
   const m = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6, metalness: 0, envMapIntensity: 0.14 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, R, surfaceMaps("asphalt"), { uTime: U.uTime, uLamps: U.uLamps });
+    Object.assign(sh.uniforms, R, surfaceMaps("asphalt"), broken ? gravelUniforms() : {}, { uTime: U.uTime, uLamps: U.uLamps });
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 aRoad; varying vec3 vRoad; varying vec3 vWp; uniform mat4 uReflectMatrix; varying vec4 vRefl;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRoad=aRoad; vWp=(modelMatrix*vec4(position,1.)).xyz; vRefl=uReflectMatrix*vec4(vWp,1.);");
+      .replace("#include <common>", `#include <common>\nattribute vec3 aRoad; varying vec3 vRoad;\n${broken ? "attribute vec4 aHole,aMap; attribute vec2 aDir; varying vec4 vHole,vMap; varying vec2 vDir;" : ""}\n varying vec3 vWp; uniform mat4 uReflectMatrix; varying vec4 vRefl;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvRoad=aRoad; vWp=(modelMatrix*vec4(position,1.)).xyz; vRefl=uReflectMatrix*vec4(vWp,1.);${broken ? "vHole=aHole; vMap=aMap; vDir=aDir;" : ""}`);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
       ${NOISE}${PBR_GLSL}
       varying vec3 vRoad; varying vec3 vWp; varying vec4 vRefl;
       uniform sampler2D uReflect; uniform float uReflectOn,uTime,uLen,uLamps;
       float wet; float paintMask;
+      ${broken ? HOLE_HEAD : ""}
       float line(float x,float c,float w){ float a=fwidth(x)*.75; return 1.-smoothstep(w*.5-a,w*.5+a,abs(x-c)); }
       float band(float x,float a0,float a1){ float a=fwidth(x)*.75; return smoothstep(a0-a,a0+a,x)*(1.-smoothstep(a1-a,a1+a,x)); }
       `)
@@ -119,13 +148,15 @@ function roadMaterial() {
           float sides=(line(dl,-1.35,.14)+line(dl,1.35,.14))*band(ls,gs-1.8,gs);
           c=mix(c,white,min(1.,front+sides)*.9);
         }
+        ${broken ? HOLE_COLOUR : ""}
         diffuseColor.rgb=c;
       }`)
       .replace("#include <roughnessmap_fragment>", `float roughnessFactor=mix(pbrA.g*mix(.95,.72,vnoise(vWp.xz*1.7)),.07,wet);
         roughnessFactor=mix(roughnessFactor,.55,paintMask*.6*(1.-wet));`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      ${broken ? "normal=normalize((viewMatrix*vec4(holeN,0.)).xyz);" : ""}
       normal=pbrBend(-vViewPosition,normal,(1.-wet)*(1.-paintMask*.5));`)
-      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=pbrA.r;")
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=pbrA.r;" + (broken ? HOLE_LIGHT : ""))
       .replace("#include <opaque_fragment>", `
       if(uReflectOn>.5){
         vec2 uv=vRefl.xy/vRefl.w;
@@ -139,11 +170,12 @@ function roadMaterial() {
         acc/=w;
         vec3 vd=normalize(cameraPosition-vWp);
         float fr=pow(1.-clamp(vd.y,0.,1.),3.5);
-        float amt=mix(.36,.85,wet)*(.07+.93*fr)*(1.-paintMask*.5);
+        float amt=mix(.36,.85,wet)*(.07+.93*fr)*(1.-paintMask*.5)${broken ? "*(1.-exposed)*holeAo" : ""};
         outgoingLight=outgoingLight*(1.-amt*.55)+acc*amt;
       }
       #include <opaque_fragment>`);
   };
+  m.customProgramCacheKey = () => `road|${broken}`;
   return m;
 }
 
@@ -198,8 +230,8 @@ function useReflection(enabled: boolean) {
 
 export function Road() {
   const quality = useGame((s) => s.quality);
-  const geo = useMemo(roadGeometry, []);
-  const mat = useMemo(roadMaterial, []);
+  const chunks = useMemo(roadChunks, []);
+  const mats = useMemo(() => ({ sound: roadMaterial(false), broken: roadMaterial(true) }), []);
   useReflection(quality === "high");
 
   const walls = useMemo(() => {
@@ -222,7 +254,13 @@ export function Road() {
   return (
     <>
       {/* Layer 1: the mirror camera only sees layer 0, so the road never reflects itself. */}
-      <mesh geometry={geo} material={mat} receiveShadow layers={1} />
+      {chunks.map((c, i) => (
+        <group key={i}>
+          <mesh geometry={c.sound} material={mats.sound} receiveShadow layers={1} />
+          {c.broken && <mesh geometry={c.broken} material={mats.broken} receiveShadow layers={1} />}
+        </group>
+      ))}
+      <Stones />
       {walls.map((g, i) => (
         <mesh key={i} geometry={g} material={wall} receiveShadow castShadow />
       ))}

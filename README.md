@@ -2,7 +2,7 @@
 
 Open-wheel street racing on Marine Drive, in the browser. Solo time trials against your own ghost, and three-lap races for up to four drivers over Socket.io.
 
-Models, liveries, signs and sound are generated in code. The skies are real HDR photos and the surfaces are photographed materials, all CC0; `sources.txt` lists where every file came from.
+Models, liveries, signs and sound are generated in code. The skies are real HDR photos and the surfaces are photographed materials, all CC0; `sources.txt` lists where every file came from. The road surface is real geometry: one height map in `shared/src/surface.ts` shapes the mesh and moves the wheels.
 
 ## Run it
 

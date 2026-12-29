@@ -6,3 +6,5 @@ export * from "./driver";
 export * from "./protocol";
 export * from "./interp";
 export * from "./pace";
+export * from "./surface";
+export * from "./suspension";

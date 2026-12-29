@@ -2,6 +2,7 @@
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { projectToTrack, roadHeight } from "@apex/shared";
 import { useAtmosphere } from "./atmosphere";
 
 const MAX_P = 260;
@@ -19,7 +20,7 @@ const P = {
 };
 /** Skid marks: a ring of quads laid on the road. */
 const Q = { pos: new Float32Array(MAX_Q * 12), alpha: new Float32Array(MAX_Q * 4), head: 0, dirty: false };
-const trail = new Map<string, { x: number; z: number; ex: number; ez: number; a: number }>();
+const trail = new Map<string, { x: number; y: number; z: number; ex: number; ez: number; a: number }>();
 const owed = new Map<number, number>();
 const SMOKE = 0;
 const SPARK = 1;
@@ -44,18 +45,21 @@ function skid(key: string, x: number, z: number, vx: number, vz: number, width: 
     return;
   }
   if (last) {
+    if (Math.hypot(x - last.x, z - last.z) < 0.5) return;
+  }
+  const p = projectToTrack(x, z);
+  const y = roadHeight(p.s, p.lateral) + 0.014;
+  if (last) {
     const d = Math.hypot(x - last.x, z - last.z);
-    if (d < 0.5) return;
     if (d < 9) {
       const i = Q.head;
       Q.head = (i + 1) % MAX_Q;
-      const y = 0.018;
-      Q.pos.set([last.x - last.ex, y, last.z - last.ez, last.x + last.ex, y, last.z + last.ez, x + ex, y, z + ez, x - ex, y, z - ez], i * 12);
+      Q.pos.set([last.x - last.ex, last.y, last.z - last.ez, last.x + last.ex, last.y, last.z + last.ez, x + ex, y, z + ez, x - ex, y, z - ez], i * 12);
       Q.alpha.set([last.a, last.a, alpha, alpha], i * 4);
       Q.dirty = true;
     }
   }
-  trail.set(key, { x, z, ex, ez, a: alpha });
+  trail.set(key, { x, y, z, ex, ez, a: alpha });
 }
 
 /** Per-frame emission for one car: tyre smoke, skid marks, spray off the wet road. */
@@ -90,6 +94,15 @@ emitCar.sparks = (x: number, z: number, h: number, side: number, vx: number, vz:
     spawn(SPARK, x + cos * side + sin * along, 0.2 + Math.random() * 0.4, z - sin * side + cos * along,
       vx * 0.7 - cos * side * Math.random() * 9 + (Math.random() - 0.5) * 7, 1 + Math.random() * 6, vz * 0.7 + sin * side * Math.random() * 9 + (Math.random() - 0.5) * 7,
       0.07 + Math.random() * 0.07, 0.3 + Math.random() * 0.5, [6, 2.6, 0.7, 1]);
+  }
+};
+/** Dust and chippings thrown up out of a pothole. */
+emitCar.grit = (x: number, z: number, h: number, vx: number, vz: number, power: number) => {
+  const r = () => Math.random() - 0.5;
+  for (let i = 0; i < Math.min(9, 2 + power * 1.4); i++) {
+    const s = Math.random() < 0.5 ? 0.8 : -0.8;
+    const f = Math.random() < 0.5 ? 1.8 : -1.8;
+    spawn(SMOKE, x + Math.cos(h) * s + Math.sin(h) * f, 0.1, z - Math.sin(h) * s + Math.cos(h) * f, vx * 0.35 + r() * 3, 1 + Math.random() * 2, vz * 0.35 + r() * 3, 0.18 + Math.random() * 0.25, 0.35 + Math.random() * 0.35, [0.55, 0.47, 0.38, 0.3]);
   }
 };
 export function clearEffects() {

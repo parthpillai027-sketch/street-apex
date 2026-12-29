@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CARS, FLAG_BRAKE, FLAG_DRIFT, FLAG_NITRO, gridSlot, type RoomPlayer } from "@apex/shared";
 import { turntable } from "./CameraRig";
+import { audio } from "./audio";
 import { F1Car, type CarHandle } from "./F1Car";
 import { emitCar } from "./Effects";
 import { SHOWCASE, rt } from "./runtime";
@@ -40,6 +41,16 @@ export function PlayerCar() {
     if (rt.live) emitCar(rt.slot, rt.view.x, rt.view.z, rt.view.heading, c.vx, c.vz, c.slip, c.drifting, c.braking && c.forward > 45, c.nitroOn, dt);
     if (rt.hit > 4) emitCar.sparks(rt.view.x, rt.view.z, rt.view.heading, rt.hitSide, c.vx, c.vz, rt.hit);
     rt.hit = 0;
+    const ride = p.ride;
+    rt.ride = ride;
+    if (rt.live && ride.jolt > 1.2 && c.forward > 4) {
+      rt.shake = Math.min(1, rt.shake + ride.jolt * 0.05);
+      audio.pothole(ride.jolt);
+      emitCar.grit(rt.view.x, rt.view.z, rt.view.heading, c.vx, c.vz, ride.jolt);
+      // The plank strikes the road
+      if (ride.jolt > 4 && c.forward > 40) emitCar.sparks(rt.view.x, rt.view.z, rt.view.heading, 0, c.vx, c.vz, ride.jolt * 0.8);
+    }
+    ride.jolt = 0;
   });
   return (
     <F1CarWithLight carId={carId} livery={livery} hideDriver={cockpit} carRef={ref} light={light} />
@@ -55,7 +66,7 @@ function F1CarWithLight({ carId, livery, hideDriver, carRef, light }: { carId: R
   });
   return (
     <>
-      <F1Car ref={carRef} carId={carId} livery={livery} hideDriver={hideDriver} />
+      <F1Car ref={carRef} carId={carId} livery={livery} hideDriver={hideDriver} onRoad />
       <spotLight ref={light} color="#ffe9c9" intensity={tod === "golden" ? 0 : tod === "dusk" ? 160 : 420} distance={85} angle={0.5} penumbra={0.8} decay={1.5} />
     </>
   );
@@ -115,7 +126,7 @@ function RemoteCar({ player }: { player: RoomPlayer }) {
   });
   return (
     <>
-      <F1Car ref={ref} carId={player.carId} livery={player.livery} />
+      <F1Car ref={ref} carId={player.carId} livery={player.livery} onRoad />
       <NameTag slot={player.slot} map={label} />
     </>
   );
@@ -156,7 +167,7 @@ export function GhostCar() {
     h.group.rotation.y = v.heading;
     h.pose.speed = 60;
   });
-  return <F1Car ref={ref} carId={carId} livery={livery} ghost />;
+  return <F1Car ref={ref} carId={carId} livery={livery} ghost onRoad />;
 }
 
 export function ShowcaseCar() {
@@ -173,7 +184,7 @@ export function ShowcaseCar() {
     rt.view.x = SHOWCASE.x;
     rt.view.z = SHOWCASE.z;
   });
-  return <F1Car ref={ref} carId={carId} livery={livery} />;
+  return <F1Car ref={ref} carId={carId} livery={livery} onRoad />;
 }
 
 export function Podium() {

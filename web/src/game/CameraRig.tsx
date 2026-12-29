@@ -60,6 +60,7 @@ export function CameraRig() {
     let ox = 0;
     let oy = 0;
 
+    const ride = rt.ride;
     if (driving) {
       const c = rt.car;
       const v = rt.view;
@@ -81,24 +82,25 @@ export function CameraRig() {
         const back = 6.1 + speed * 0.9 + (c.nitroOn ? 0.8 : 0) + (portrait ? 1.4 : 0);
         const sin = Math.sin(s.dir);
         const cos = Math.cos(s.dir);
-        s.pos.set(v.x - sin * back + cos * jx, 2.25 + speed * 0.1 + jy, v.z - cos * back - sin * jx);
+        s.pos.set(v.x - sin * back + cos * jx, 2.25 + speed * 0.1 + jy + (ride?.heave ?? 0) * 0.5, v.z - cos * back - sin * jx);
         s.look.set(v.x + sin * 9, 0.95, v.z + cos * 9);
         cam.position.copy(s.pos);
         cam.up.set(0, 1, 0);
         cam.lookAt(s.look);
-        cam.rotateZ(-c.yawRate * 0.035 * speed);
+        cam.rotateZ(-c.yawRate * 0.035 * speed + (ride?.roll ?? 0) * 0.25);
         fov = 60 + speed * 12 + (c.nitroOn ? 15 : 0);
       } else {
         const sin = Math.sin(v.heading);
         const cos = Math.cos(v.heading);
         // T-cam: just above the airbox, over the halo and front wing
-        s.pos.set(v.x - sin * 0.42 + cos * jx * 0.5, 1.3 + jy * 0.5, v.z - cos * 0.42 - sin * jx * 0.5);
+        s.pos.set(v.x - sin * 0.42 + cos * jx * 0.5, 1.3 + jy * 0.5 + (ride?.heave ?? 0), v.z - cos * 0.42 - sin * jx * 0.5);
         const lead = s.dir;
         s.look.set(v.x + Math.sin(lead) * 14, 0.42, v.z + Math.cos(lead) * 14);
         cam.position.copy(s.pos);
         cam.up.set(0, 1, 0);
         cam.lookAt(s.look);
-        cam.rotateZ(-c.yawRate * 0.05 * speed);
+        cam.rotateX(-(ride?.pitch ?? 0) * 0.6);
+        cam.rotateZ(-c.yawRate * 0.05 * speed + (ride?.roll ?? 0) * 0.8);
         fov = 68 + speed * 12 + (c.nitroOn ? 14 : 0);
       }
       if (portrait) fov += 10;

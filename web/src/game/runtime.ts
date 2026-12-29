@@ -1,4 +1,4 @@
-import { CARS, LapTracker, RemoteBuffer, createCar, gridSlot, trackPoint, type CarId, type CarSpec, type CarState, type LapEvent, type RemoteView, type SnapshotCar } from "@apex/shared";
+import { CARS, LapTracker, RemoteBuffer, createCar, gridSlot, trackPoint, type CarId, type CarSpec, type CarState, type LapEvent, type RemoteView, type Ride, type SnapshotCar } from "@apex/shared";
 
 /** Per-frame game state. Lives outside React: the canvas writes it, the HUD reads it. */
 export interface Remote {
@@ -41,6 +41,8 @@ export const rt = {
   /** camera shake energy, decays */
   shake: 0,
   hit: 0,
+  /** the player's suspension */
+  ride: null as Ride | null,
   hitSide: 0,
   events: [] as LapEvent[],
   fps: 60,

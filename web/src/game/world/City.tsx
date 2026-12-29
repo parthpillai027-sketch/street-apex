@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { TRACK_LENGTH, trackPoint } from "@apex/shared";
+import { TRACK_LENGTH, WALL_AT, trackPoint } from "@apex/shared";
 import { useAtmosphere } from "../atmosphere";
 import { Instances } from "../Instances";
 import { surface, withSurface } from "../pbr";
@@ -345,7 +345,14 @@ export function Land() {
       push(p.x, p.z);
     }
     for (const [x, z] of [[-240, -860], [-520, -800], [-820, -700], [-1080, -540], [-1230, -470], [-1330, -560], [-1300, -1900], [2300, -1900], [2300, 1900], [-420, 1900], [-330, 1040], [-210, 760], [-120, 690]] as const) push(x, z);
-    return new THREE.ShapeGeometry(new THREE.Shape(pts)).rotateX(-Math.PI / 2);
+    // Nothing under the road: potholes go deeper than this
+    const loop = (lateral: number) => Array.from({ length: Math.ceil(TRACK_LENGTH / 6) }, (_, i) => {
+      const p = trackPoint(i * 6, lateral);
+      return new THREE.Vector2(p.x, -p.z);
+    });
+    const outside = new THREE.Shape(pts);
+    outside.holes.push(new THREE.Path(loop(WALL_AT)));
+    return new THREE.ShapeGeometry([outside, new THREE.Shape(loop(-WALL_AT))]).rotateX(-Math.PI / 2);
   }, []);
   const ribbon = useMemo(() => {
     const make = (l0: number, l1: number, y: number) => {

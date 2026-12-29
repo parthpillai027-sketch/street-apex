@@ -2,7 +2,7 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { CARS, type CarId, type CarSpec, type Livery } from "@apex/shared";
+import { CARS, type CarId, type CarSpec, type Livery, createRide, stepRide, type Ride } from "@apex/shared";
 import { carMaterials } from "./carMaterials";
 import { aerofoil, box, canvasTexture, deck, loft, merge, plate, rod, tinted, type Blade, type Section } from "./geo";
 
@@ -15,8 +15,10 @@ export interface CarPose {
   /** radians */
   roll: number;
   pitch: number;
+  /** set by F1Car when it stands on the road: what the bumps are doing to it */
+  ride: Ride;
 }
-export const restPose = (): CarPose => ({ steer: 0, speed: 0, nitro: false, brake: false, roll: 0, pitch: 0 });
+export const restPose = (): CarPose => ({ steer: 0, speed: 0, nitro: false, brake: false, roll: 0, pitch: 0, ride: createRide() });
 
 /*
  * Metres, from the 2022-25 rules: 2.0 wide, 3.6 wheelbase, 0.72 tyres (0.305 front, 0.405 rear),
@@ -269,8 +271,8 @@ export interface CarHandle {
   pose: CarPose;
 }
 
-export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost?: boolean; hideDriver?: boolean }>(function F1Car(
-  { carId, livery, ghost = false, hideDriver = false }, ref,
+export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost?: boolean; hideDriver?: boolean; onRoad?: boolean }>(function F1Car(
+  { carId, livery, ghost = false, hideDriver = false, onRoad = false }, ref,
 ) {
   const spec = CARS[carId];
   const look = spec.liveries[livery] ?? spec.liveries[0];
@@ -294,18 +296,29 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
   const flame = useRef<THREE.Group>(null);
   const pose = useRef(restPose());
   const spin = useRef(0);
+  const lean = useRef({ roll: 0, pitch: 0 });
+  const shade = useRef<THREE.Group>(null);
   const under = useRef<THREE.MeshBasicMaterial>(null);
   useImperativeHandle(ref, () => ({ group: root.current!, pose: pose.current }), []);
 
   useFrame(({ clock }, dt) => {
     const p = pose.current;
     spin.current = (spin.current + (p.speed / WHEEL_R) * Math.min(dt, 0.05)) % (Math.PI * 2);
-    hubs.current.forEach((h) => h && (h.rotation.y = p.steer * 0.32));
+    const ride = p.ride;
+    if (onRoad && root.current) stepRide(ride, root.current.position.x, root.current.position.z, root.current.rotation.y, Math.min(dt, 0.1));
+    hubs.current.forEach((h, i) => {
+      if (!h) return;
+      h.position.y = WHEEL_R + ride.wheel[i]!;
+      if (i < 2) h.rotation.y = p.steer * 0.32;
+    });
+    if (shade.current) shade.current.position.y = Math.max(-0.02, ride.heave);
     wheels.current.forEach((w) => w && (w.rotation.x = spin.current));
     if (chassis.current) {
       const k = 1 - Math.exp(-dt * 10);
-      chassis.current.rotation.z += (p.roll - chassis.current.rotation.z) * k;
-      chassis.current.rotation.x += (p.pitch - chassis.current.rotation.x) * k;
+      lean.current.roll += (p.roll - lean.current.roll) * k;
+      lean.current.pitch += (p.pitch - lean.current.pitch) * k;
+      chassis.current.rotation.set(lean.current.pitch + ride.pitch, 0, lean.current.roll + ride.roll);
+      chassis.current.position.y = ride.heave;
     }
     if (ghost) return;
     const u = flameMat.uniforms;
@@ -334,13 +347,13 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
         )}
       </group>
       {([[FRONT_X, FRONT_Z], [-FRONT_X, FRONT_Z], [REAR_X, REAR_Z], [-REAR_X, REAR_Z]] as const).map(([x, z], i) => (
-        <group key={i} position={[x, WHEEL_R, z]} ref={(el) => void (i < 2 && (hubs.current[i] = el))}>
+        <group key={i} position={[x, WHEEL_R, z]} ref={(el) => void (hubs.current[i] = el)}>
           <mesh ref={(el) => void (wheels.current[i] = el)} geometry={i < 2 ? parts.front : parts.rear} material={mats.tyre} castShadow={!ghost} />
           {i < 2 && <mesh geometry={parts.arch} material={mats.carbon} position-x={-Math.sign(x) * 0.172} scale-x={Math.sign(x)} />}
         </group>
       ))}
       {!ghost && (
-        <>
+        <group ref={shade}>
           <mesh rotation-x={-Math.PI / 2} position={[0, 0.025, 0]} renderOrder={1} layers={1}>
             <planeGeometry args={[3, 6.4]} />
             <meshBasicMaterial alphaMap={parts.shadow} color="#05030a" transparent opacity={0.62} depthWrite={false} />
@@ -349,7 +362,7 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
             <planeGeometry args={[3.6, 6.4]} />
             <meshBasicMaterial ref={under} alphaMap={parts.shadow} color={look.glow} transparent opacity={0.16} depthWrite={false} blending={THREE.AdditiveBlending} />
           </mesh>
-        </>
+        </group>
       )}
     </group>
   );
