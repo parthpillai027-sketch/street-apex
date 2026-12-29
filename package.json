@@ -40,6 +40,8 @@
     "@prisma/client": "6.19.3"
   },
   "overrides": {
-    "@types/three": "0.182.0"
+    "@types/three": "0.182.0",
+    "deepmerge-ts": "^8.0.0",
+    "effect": "^3.22.1"
   }
 }
