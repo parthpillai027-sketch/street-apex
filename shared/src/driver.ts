@@ -34,6 +34,6 @@ export function autopilot(c: CarState, spec: CarSpec, opts: { pace?: number; lat
     brake: v > target + 1.5 ? Math.min(1, (v - target) / 6) : 0,
     steer: Math.max(-1, Math.min(1, feedForward + err * 1.8 - drift)),
     handbrake: false,
-    nitro: c.nitro > 0.3 && target >= flatOut - 1 && Math.abs(err) < 0.12,
+    nitro: c.nitro > (c.nitroOn ? 0.02 : 0.3) && target >= flatOut - 1 && Math.abs(err) < 0.12,
   };
 }

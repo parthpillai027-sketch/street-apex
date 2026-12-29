@@ -33,6 +33,8 @@ export interface CarState {
   /** 0..1 */
   nitro: number;
   nitroOn: boolean;
+  /** Ran dry with the button held: waits for a fresh press or a useful refill */
+  nitroSpent: boolean;
   drifting: boolean;
   braking: boolean;
   /** signed forward speed and leftward slip speed, m/s */
@@ -52,10 +54,14 @@ export interface CarState {
 export function createCar(x: number, z: number, heading: number): CarState {
   const p = projectToTrack(x, z);
   return {
-    x, z, heading, vx: 0, vz: 0, yawRate: 0, steer: 0, nitro: 0.5, nitroOn: false, drifting: false, braking: false,
+    x, z, heading, vx: 0, vz: 0, yawRate: 0, steer: 0, nitro: 0.5, nitroOn: false, nitroSpent: false, drifting: false, braking: false,
     forward: 0, slip: 0, slipstream: 0, offroad: false, trackIndex: p.index, s: p.s, lateral: p.lateral, impact: 0, impactSide: 0,
   };
 }
+
+/** Share of a tank needed to light the nitro: on a fresh press, and with the button still held from the last burst */
+const NITRO_LIGHT = 0.05;
+const NITRO_RELIGHT = 0.25;
 
 export const maxLateralAccel = (spec: CarSpec, v: number) => spec.grip * (1 + 0.62 * (v / 60) ** 2);
 
@@ -130,10 +136,19 @@ export function stepCar(c: CarState, input: CarInput, spec: CarSpec, dt: number)
   vf = dir * Math.sqrt(vf * vf + (vl * vl - vl2 * vl2) * keep);
   vl = vl2;
 
-  // Nitro
-  c.nitroOn = input.nitro && c.nitro > 0 && vf > 4 && input.throttle > 0;
-  if (c.nitroOn) c.nitro = Math.max(0, c.nitro - dt / spec.nitroSeconds);
-  else c.nitro += dt * 0.022;
+  // Nitro. Lighting it takes more than keeping it lit, and it goes out the moment the tank is dry,
+  // so the small refills below cannot flick it on and off or keep it burning on nothing.
+  if (!input.nitro) c.nitroSpent = false;
+  const ready = c.nitroOn || c.nitro >= (c.nitroSpent ? NITRO_RELIGHT : NITRO_LIGHT);
+  c.nitroOn = input.nitro && ready && vf > 4 && input.throttle > 0;
+  if (c.nitroOn) {
+    c.nitro -= dt / spec.nitroSeconds;
+    if (c.nitro <= 0) {
+      c.nitro = 0;
+      c.nitroOn = false;
+      c.nitroSpent = true;
+    }
+  } else c.nitro += dt * 0.022;
   if (c.drifting && Math.abs(vl) > 3) c.nitro += dt * 0.16 * spec.driftCharge * Math.min(1.4, Math.abs(vl) / 14);
   c.nitro += dt * 0.05 * c.slipstream;
   c.nitro = clamp(c.nitro, 0, 1);
