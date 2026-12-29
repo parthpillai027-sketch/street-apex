@@ -27,11 +27,10 @@ export function Hud() {
       <Speedo />
       <Countdown />
       <WrongWay />
+      <NearMiss />
       <TouchControls />
       <div className="pointer-events-auto absolute left-3 top-3 flex gap-2 md:left-6 md:top-6">
         <button className="btn btn-glass !min-h-11 !px-3 backdrop-blur-md" aria-label="Pause" onClick={() => useGame.getState().set({ paused: true })}><Pause size={19} /></button>
-        <button className="btn btn-glass !min-h-11 !px-3 backdrop-blur-md md:!hidden" aria-label="Switch camera" onClick={toggleCamera}><Video size={19} /></button>
-        <button className="btn btn-glass !min-h-11 !px-3 backdrop-blur-md md:!hidden" aria-label="Reset to track" onClick={requestReset}><RotateCcw size={19} /></button>
       </div>
     </div>
   );
@@ -42,7 +41,7 @@ function SpeedLines() {
   const ref = useRef<HTMLDivElement>(null);
   const a = useRef(0);
   useRaf(() => {
-    const want = rt.car.nitroOn ? 0.5 : Math.max(0, (rt.car.forward - 86) / 40);
+    const want = rt.car.nitroOn ? 0.5 : Math.min(0.32, Math.max(0, (rt.car.forward - 66) / 80));
     a.current += (want - a.current) * 0.12;
     if (ref.current) {
       ref.current.style.opacity = a.current.toFixed(3);
@@ -59,6 +58,7 @@ function SpeedLines() {
 function Timing({ race }: { race: boolean }) {
   const now = useRef<HTMLSpanElement>(null);
   const lap = useRef<HTMLSpanElement>(null);
+  const solo = useRef<HTMLSpanElement>(null);
   const [split, setSplit] = useState<{ key: number; text: string; good: boolean } | null>(null);
   const [sectors, setSectors] = useState<{ ms: number; good: boolean | null }[]>([]);
   const laps = useGame((s) => s.soloLaps);
@@ -66,8 +66,9 @@ function Timing({ race }: { race: boolean }) {
   const best = laps.reduce<number | null>((b, l) => (b === null || l.lapMs < b ? l.lapMs : b), personal);
 
   useRaf(() => {
-    if (now.current) now.current.textContent = formatLap(race ? Math.max(0, rt.finished ? rt.tracker.laps.reduce((a, l) => a + l.lapMs, 0) : rt.clock) : rt.tracker.currentLapMs(rt.clock));
-    if (lap.current) lap.current.textContent = race ? (rt.finished ? "Finished" : `Lap ${Math.min(RACE_LAPS, rt.tracker.lap)}/${RACE_LAPS}`) : rt.tracker.timing ? `Lap ${rt.tracker.lap}` : "Out lap";
+    if (now.current) now.current.textContent = formatLap(Math.max(0, !rt.finished ? rt.clock : race ? rt.tracker.laps.reduce((a, l) => a + l.lapMs, 0) : rt.finishMs));
+    if (solo.current) solo.current.textContent = `Lap ${formatLap(rt.finished ? 0 : rt.tracker.currentLapMs(rt.clock))}`;
+    if (lap.current) lap.current.textContent = rt.finished ? "Finished" : `Lap ${Math.min(RACE_LAPS, rt.tracker.lap)}/${RACE_LAPS}`;
     for (const e of rt.events.splice(0)) {
       const ref = rt.ghost?.sectors;
       if (e.type === "sector") {
@@ -91,7 +92,7 @@ function Timing({ race }: { race: boolean }) {
           );
         })}
       </div>
-      {!race && best !== null && <p className="mt-1.5 text-sm font-medium text-bone/85">Best {formatLap(best)}</p>}
+      {!race && <p className="mt-1.5 text-sm font-medium text-bone/85"><span ref={solo} />{best !== null && <span className="ml-3">Best {formatLap(best)}</span>}</p>}
       {split && <p key={split.key} className={`pop mt-2 text-3xl font-extrabold [animation-duration:2.4s] ${split.good ? "text-sea" : "text-[#ff9478]"}`}>{split.text}</p>}
     </div>
   );
@@ -206,7 +207,16 @@ function WrongWay() {
     const next = rt.wrongWay > 1;
     if (next !== on) setOn(next);
   });
-  return on ? <p role="alert" className="absolute inset-x-0 top-[34%] mx-auto w-fit rounded-xl bg-ember px-5 py-2 text-xl font-extrabold text-ink [text-shadow:none]">Wrong way. Press R to reset.</p> : null;
+  return on ? <p role="alert" className="absolute inset-x-0 top-[34%] mx-auto w-fit rounded-xl bg-ember px-5 py-2 text-xl font-extrabold text-ink [text-shadow:none]">Wrong way. Press R or ↺ to turn round.</p> : null;
+}
+
+function NearMiss() {
+  const [at, setAt] = useState(-1e9);
+  useRaf(() => {
+    const next = performance.now() - rt.nearMiss.at < 1100 ? rt.nearMiss.at : -1e9;
+    if (next !== at) setAt(next);
+  });
+  return at > 0 ? <p key={at} className="pop absolute inset-x-0 top-[30%] mx-auto w-fit whitespace-pre text-2xl font-extrabold italic text-[#7ff0ff] [animation-duration:1.1s] [font-stretch:75%]">{rt.nearMiss.text}</p> : null;
 }
 
 function TouchControls() {
@@ -225,6 +235,10 @@ function TouchControls() {
       <div className="flex gap-2">
         <button aria-label="Steer left" className={`${cls} h-24 w-[4.6rem] text-3xl`} {...bind("left")}>‹</button>
         <button aria-label="Steer right" className={`${cls} h-24 w-[4.6rem] text-3xl`} {...bind("right")}>›</button>
+      </div>
+      <div className="flex flex-col gap-2">
+        <button aria-label="Switch camera" className={`${cls} size-11`} onClick={toggleCamera}><Video size={18} /></button>
+        <button aria-label="Reset to track" className={`${cls} size-11`} onClick={requestReset}><RotateCcw size={18} /></button>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button className={`${cls} h-13 w-18 text-sm text-[#7ff0ff]`} {...bind("nitro")}>Nitro</button>

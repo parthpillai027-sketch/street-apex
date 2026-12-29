@@ -43,6 +43,10 @@ export class LapTracker {
   get lap() {
     return this.skipped + this.laps.length + 1;
   }
+  /** When the last sector or finish line was crossed, on the same clock as update(). */
+  get crossedAt() {
+    return this.sectorStart ?? 0;
+  }
   get timing() {
     return this.sectorStart !== null;
   }

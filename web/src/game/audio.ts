@@ -185,6 +185,27 @@ class GameAudio {
     this.tone(go ? 988 : 494, go ? 0.75 : 0.2, "square", go ? 0.16 : 0.12);
     if (go) this.tone(1976, 0.5, "triangle", 0.1);
   }
+  /** Air punched aside by a car going past. side: -1 left, 1 right */
+  whoosh(side: number, power: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const n = this.ctx.createBufferSource();
+    n.buffer = this.noise;
+    const f = this.ctx.createBiquadFilter();
+    f.type = "bandpass";
+    f.Q.value = 0.8;
+    f.frequency.setValueAtTime(1500, t);
+    f.frequency.exponentialRampToValueAtTime(320, t + 0.38);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5 * power, t + 0.07);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = side * 0.8;
+    n.connect(f).connect(g).connect(p).connect(this.master);
+    n.start(t, Math.random());
+    n.stop(t + 0.45);
+  }
   chime(good: boolean) {
     (good ? [784, 988, 1319] : [587, 659]).forEach((f, i) => this.tone(f, 0.32, "triangle", 0.2, i * 0.085));
   }

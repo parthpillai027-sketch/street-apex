@@ -15,7 +15,7 @@ import { Hud } from "./Hud";
 import { Leaderboard } from "./Leaderboard";
 import { MainMenu } from "./MainMenu";
 import { Multiplayer } from "./Multiplayer";
-import { Loading, PauseMenu, PodiumPanel, Reconnecting, Toasts } from "./Overlays";
+import { Loading, PauseMenu, PodiumPanel, Reconnecting, SoloResults, Toasts } from "./Overlays";
 import { TopBar } from "./TopBar";
 
 const GameCanvas = dynamic(() => import("@/game/GameCanvas"), { ssr: false });
@@ -71,6 +71,7 @@ export function GameApp() {
         const g = useGame.getState();
         if (code === "KeyM") g.set({ muted: !g.muted });
         if (!isDriving() || g.authOpen) return;
+        if (g.soloResult && g.screen === "solo") return;
         if (code === "Escape" || code === "KeyP") g.set({ paused: !g.paused });
         else if (g.paused) return;
         else if (code === "KeyC") g.set({ camera: g.camera === "chase" ? "cockpit" : "chase" });
@@ -95,6 +96,7 @@ export function GameApp() {
         {screen === "leaderboard" && <Leaderboard />}
         {screen === "multiplayer" && <Multiplayer />}
         {driving && <Hud />}
+        {screen === "solo" && !paused && <SoloResults />}
         {driving && paused && <PauseMenu />}
         {screen === "podium" && <PodiumPanel />}
         {!driving && <TopBar />}

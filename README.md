@@ -1,6 +1,6 @@
 # Aamchi Mumbai: Street Apex
 
-Open-wheel street racing on Marine Drive, in the browser. Solo runs against three computer drivers and the ghost of your best lap, and three-lap races for up to four drivers over Socket.io.
+Open-wheel street racing on Marine Drive, in the browser. Three-lap solo races against computer drivers on three levels, graded S to C, with the ghost of your best lap; and three-lap races for up to four drivers over Socket.io.
 
 Models, liveries, signs and sound are generated in code. The skies are real HDR photos and the surfaces are photographed materials, all CC0; `sources.txt` lists where every file came from. The road surface is real geometry: one height map in `shared/src/surface.ts` shapes the mesh and moves the wheels. The street round it is planned in `web/src/game/world/street.ts` and drawn by `Crowd.tsx` with one InstancedMesh per kind of object.
 
@@ -58,6 +58,7 @@ npm start
 | `W A S D` / arrows | Drive |
 | `Space` | Handbrake: slide to charge nitro |
 | `Shift` | Nitro |
+| Gamepad | Left stick, triggers, A nitro, X drift, Y camera, Back reset, Start pause |
 | `C` | Chase / cockpit camera |
 | `R` | Reset to track |
 | `Esc` or `P` | Pause |

@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { EYE } from "./Cockpit";
 import { SHOWCASE, rt } from "./runtime";
 import { useGame } from "./store";
 
@@ -10,10 +11,16 @@ export const turntable = { yaw: 2.9, spin: 0.22, dragging: false };
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
 
+const UP = new THREE.Vector3(0, 1, 0);
+const tmp = new THREE.Vector3();
+const quat = new THREE.Quaternion();
+const chassis = new THREE.Euler();
+const nod = new THREE.Euler();
+
 export function CameraRig() {
   const { camera, size, gl } = useThree();
   const cam = camera as unknown as THREE.PerspectiveCamera;
-  const st = useRef({ dir: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, ox: 0, oy: 0, mode: "", t: 0 });
+  const st = useRef({ dir: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, ox: 0, oy: 0, mode: "", t: 0, v: 0, gx: 0, gz: 0, eyes: 0 });
 
   useEffect(() => {
     camera.layers.enable(1);
@@ -90,18 +97,29 @@ export function CameraRig() {
         cam.rotateZ(-c.yawRate * 0.035 * speed + (ride?.roll ?? 0) * 0.25);
         fov = 60 + speed * 12 + (c.nitroOn ? 15 : 0);
       } else {
-        const sin = Math.sin(v.heading);
-        const cos = Math.cos(v.heading);
-        // T-cam: just above the airbox, over the halo and front wing
-        s.pos.set(v.x - sin * 0.42 + cos * jx * 0.5, 1.3 + jy * 0.5 + (ride?.heave ?? 0), v.z - cos * 0.42 - sin * jx * 0.5);
-        const lead = s.dir;
-        s.look.set(v.x + Math.sin(lead) * 14, 0.42, v.z + Math.cos(lead) * 14);
+        // From the seat: the head rides with the chassis, so the car stays put in view and the road moves
+        const k = 1 - Math.exp(-7 * dt);
+        const g = dt > 0 ? (c.forward - s.v) / Math.max(dt, 0.008) : 0;
+        s.v = c.forward;
+        s.gz += (Math.max(-1, Math.min(1, g / 45)) - s.gz) * k;
+        s.gx += (Math.max(-1, Math.min(1, (c.yawRate * c.forward) / 38)) - s.gx) * k;
+        chassis.set((ride?.pitch ?? 0) + rt.lean.pitch, 0, (ride?.roll ?? 0) + rt.lean.roll);
+        // Thrown outwards in a corner, back under power, forward under brakes
+        s.pos.copy(EYE).add(tmp.set(-s.gx * 0.028 + jx * 0.12, jy * 0.16, -s.gz * 0.03)).applyEuler(chassis);
+        s.pos.y += ride?.heave ?? 0;
+        s.pos.applyAxisAngle(UP, v.heading);
+        s.pos.x += v.x;
+        s.pos.z += v.z;
         cam.position.copy(s.pos);
-        cam.up.set(0, 1, 0);
-        cam.lookAt(s.look);
-        cam.rotateX(-(ride?.pitch ?? 0) * 0.6);
-        cam.rotateZ(-c.yawRate * 0.05 * speed + (ride?.roll ?? 0) * 0.8);
-        fov = 68 + speed * 12 + (c.nitroOn ? 14 : 0);
+        // Eyes lead into the corner and follow a slide
+        let turn = s.dir - v.heading;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        s.eyes += (Math.max(-0.5, Math.min(0.5, turn * 0.8 + c.yawRate * 0.16)) - s.eyes) * k;
+        cam.quaternion.setFromAxisAngle(UP, v.heading)
+          .multiply(quat.setFromEuler(chassis))
+          .multiply(quat.setFromAxisAngle(UP, Math.PI + s.eyes))
+          .multiply(quat.setFromEuler(nod.set(-0.075 - Math.max(0, -s.gz) * 0.035 + jy * 0.12, 0, s.gx * 0.03 + jx * 0.1)));
+        fov = 66 + speed * 14 + (c.nitroOn ? 13 : 0);
       }
       if (portrait) fov += 10;
     } else {
@@ -129,7 +147,7 @@ export function CameraRig() {
     // Slide the picture sideways so menus never cover the car.
     if (Math.abs(s.ox) + Math.abs(s.oy) > 0.001) cam.setViewOffset(size.width, size.height, s.ox * size.width, s.oy * size.height, size.width, size.height);
     else cam.clearViewOffset();
-    cam.near = 0.1;
+    cam.near = mode === "cockpit" ? 0.06 : 0.1;
     cam.far = 3200;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();

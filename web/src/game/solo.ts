@@ -1,9 +1,9 @@
-import { CARS, FLAG_BRAKE, FLAG_DRIFT, FLAG_NITRO, PLAYER_SLOT, RemoteBuffer, createRivals, wrapAngle, type LapEvent } from "@apex/shared";
+import { CARS, FLAG_BRAKE, FLAG_DRIFT, FLAG_NITRO, PLAYER_SLOT, RACE_LAPS, RemoteBuffer, createRivals, finishTime, gradeFor, wrapAngle, type Difficulty, type LapEvent } from "@apex/shared";
 import { api } from "@/lib/api";
 import type { LapSaved, Profile } from "@/lib/api-types";
 import { audio } from "./audio";
 import { GHOST_STEP, ghostAt, loadGhost, placeOnGrid, rt, saveGhost } from "./runtime";
-import { useGame } from "./store";
+import { useGame, type SoloRow } from "./store";
 
 let recording: number[] = [];
 
@@ -11,19 +11,19 @@ let recording: number[] = [];
 const NAMES = ["Tai_Turbo", "Signal_Tod", "Cutting_Chai"];
 
 export function startSolo() {
-  const { carId, livery } = useGame.getState();
+  const { carId, livery, difficulty } = useGame.getState();
   placeOnGrid(CARS[carId], PLAYER_SLOT, false);
   rt.clock = -3000;
   rt.live = true;
   rt.ghost = loadGhost();
   rt.ghostView = null;
   rt.remotes.clear();
-  rt.rivals = createRivals();
+  rt.rivals = createRivals(difficulty, 1 + Math.floor(Math.random() * 1e6));
   for (const r of rt.rivals) rt.remotes.set(r.slot, { slot: r.slot, buffer: new RemoteBuffer(), view: null, info: null });
   showRivals(1);
   recording = [];
   useGame.getState().set({
-    soloLaps: [], paused: false,
+    soloLaps: [], soloResult: null, paused: false,
     rivals: rt.rivals.map((r) => ({
       id: NAMES[r.slot]!, name: NAMES[r.slot]!, carId: r.carId, slot: r.slot, ready: true, connected: true, isHost: false,
       // Never the same colours as the player
@@ -44,7 +44,7 @@ export function showRivals(u: number) {
       flags: (c.nitroOn ? FLAG_NITRO : 0) | (c.braking ? FLAG_BRAKE : 0) | (c.drifting ? FLAG_DRIFT : 0),
     };
   }
-  rt.position = 1 + rt.rivals.filter((r) => r.tracker.dist > rt.tracker.dist).length;
+  if (!rt.finished) rt.position = 1 + rt.rivals.filter((r) => r.tracker.dist > rt.tracker.dist).length;
 }
 
 /** After every physics step. */
@@ -55,6 +55,7 @@ export function soloStep(events: LapEvent[]) {
       rt.events.push(e);
       finishLap(e);
       recording = [];
+      if (e.lap === RACE_LAPS) return finishRace();
     }
   }
   if (rt.tracker.timing) {
@@ -64,7 +65,43 @@ export function soloStep(events: LapEvent[]) {
 }
 
 export function soloFrame() {
-  rt.ghostView = rt.ghost && rt.tracker.timing ? ghostAt(rt.ghost, rt.tracker.currentLapMs(rt.clock)) : null;
+  rt.ghostView = rt.ghost && rt.tracker.timing && !rt.finished ? ghostAt(rt.ghost, rt.tracker.currentLapMs(rt.clock)) : null;
+}
+
+const RECORDS = "apex-solo-records-v1";
+function records(): Partial<Record<Difficulty, number>> {
+  try {
+    return (JSON.parse(localStorage.getItem(RECORDS) ?? "{}") as Partial<Record<Difficulty, number>>) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function finishRace() {
+  const { carId, livery, difficulty, rivals, profile, set } = useGame.getState();
+  rt.finishMs = Math.round(rt.tracker.crossedAt);
+  rt.finished = true;
+  const rows: SoloRow[] = [
+    { id: "you", name: profile?.username ?? "You", carId, livery, ms: rt.finishMs, estimated: false, you: true },
+    ...rt.rivals.flatMap((r) => {
+      const p = rivals.find((x) => x.slot === r.slot);
+      const t = finishTime(r, rt.clock);
+      // Anyone still driving is behind, whatever their average says
+      return p ? [{ id: p.id, name: p.name, carId: p.carId, livery: p.livery, estimated: t.estimated, ms: t.estimated ? Math.max(t.ms, rt.finishMs + 10) : t.ms, you: false }] : [];
+    }),
+  ].sort((a, b) => a.ms - b.ms);
+  rt.position = rows.findIndex((r) => r.you) + 1;
+  const old = records();
+  const previousMs = old[difficulty] ?? null;
+  if (previousMs === null || rt.finishMs < previousMs) {
+    try {
+      localStorage.setItem(RECORDS, JSON.stringify({ ...old, [difficulty]: rt.finishMs }));
+    } catch {
+      // Storage blocked: the result still shows.
+    }
+  }
+  if (rt.position === 1) audio.fanfare();
+  set({ soloResult: { place: rt.position, totalMs: rt.finishMs, bestLapMs: rt.tracker.best!.lapMs, grade: gradeFor(rt.finishMs), difficulty, rows, previousMs } });
 }
 
 function finishLap(e: Extract<LapEvent, { type: "lap" }>) {

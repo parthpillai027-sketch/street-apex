@@ -206,10 +206,6 @@ export interface Obstacle {
   x: number;
   z: number;
   heading: number;
-  /** Collision circle, centred in the wall behind the taxi so hits deflect cars back onto the road. */
-  hitX: number;
-  hitZ: number;
-  hitR: number;
 }
 const TAXIS: [number, number, number][] = [
   [0.105, -10.4, 0.1], [0.112, -10.6, -0.06], [0.3, -10.3, 0.12],
@@ -218,6 +214,22 @@ const TAXIS: [number, number, number][] = [
 export const OBSTACLES: Obstacle[] = TAXIS.map(([f, lateral, yaw]) => {
   const s = f * TRACK_LENGTH;
   const p = trackPoint(s, lateral);
-  const behind = trackPoint(s, Math.sign(lateral) * (WALL_AT + 0.8));
-  return { s, lateral, x: p.x, z: p.z, heading: p.heading + yaw, hitX: behind.x, hitZ: behind.z, hitR: 4.7 };
+  return { s, lateral, x: p.x, z: p.z, heading: p.heading + yaw };
 });
+
+/** The barrier bulges round each parked taxi: a taper in, straight past it, a taper out. */
+const BULGE = 4.25;
+const BULGE_FLAT = 6.5;
+const BULGE_TAPER = 16;
+/** Distance from the centreline to whatever is solid on that side (+1 left, -1 right), and how fast it changes with s. */
+export function wallAt(s: number, side: number): { at: number; slope: number } {
+  for (const o of OBSTACLES) {
+    if (o.lateral * side < 0) continue;
+    const d = deltaS(o.s, s);
+    const a = Math.abs(d);
+    if (a >= BULGE_FLAT + BULGE_TAPER) continue;
+    if (a <= BULGE_FLAT) return { at: WALL_AT - BULGE, slope: 0 };
+    return { at: WALL_AT - BULGE * (1 - (a - BULGE_FLAT) / BULGE_TAPER), slope: (Math.sign(d) * BULGE) / BULGE_TAPER };
+  }
+  return { at: WALL_AT, slope: 0 };
+}

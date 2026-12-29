@@ -1,11 +1,32 @@
 "use client";
 import { create } from "zustand";
-import { TIMES_OF_DAY, type CarId, type LapTime, type RoomPlayer, type RoomSnapshot, type TimeOfDay } from "@apex/shared";
+import { DIFFICULTIES, TIMES_OF_DAY, type CarId, type Difficulty, type Grade, type LapTime, type RoomPlayer, type RoomSnapshot, type TimeOfDay } from "@apex/shared";
 import type { Profile } from "@/lib/api-types";
 
 export type Screen = "menu" | "garage" | "leaderboard" | "multiplayer" | "solo" | "race" | "podium";
 export type Quality = "low" | "medium" | "high";
 export type Toast = { id: number; text: string; tone: "info" | "good" | "bad" };
+
+export interface SoloRow {
+  id: string;
+  name: string;
+  carId: CarId;
+  livery: number;
+  ms: number;
+  /** still driving when the player finished; time worked out from their pace so far */
+  estimated: boolean;
+  you: boolean;
+}
+export interface SoloResult {
+  place: number;
+  totalMs: number;
+  bestLapMs: number;
+  grade: Grade;
+  difficulty: Difficulty;
+  rows: SoloRow[];
+  /** fastest race on this level before this one */
+  previousMs: number | null;
+}
 
 interface GameState {
   ready: boolean;
@@ -18,6 +39,7 @@ interface GameState {
   quality: Quality;
   autoQuality: boolean;
   camera: "chase" | "cockpit";
+  difficulty: Difficulty;
   muted: boolean;
   paused: boolean;
   authOpen: boolean;
@@ -29,6 +51,8 @@ interface GameState {
   soloLaps: LapTime[];
   /** the computer drivers in a solo run */
   rivals: RoomPlayer[];
+  /** set once the player takes the flag in solo */
+  soloResult: SoloResult | null;
   toasts: Toast[];
   set: (patch: Partial<GameState>) => void;
   toast: (text: string, tone?: Toast["tone"]) => void;
@@ -46,7 +70,8 @@ export const useGame = create<GameState>((set, get) => ({
   timeOfDay: "dusk",
   quality: "high",
   autoQuality: true,
-  camera: "chase",
+  camera: "cockpit",
+  difficulty: "medium",
   muted: false,
   paused: false,
   authOpen: false,
@@ -56,6 +81,7 @@ export const useGame = create<GameState>((set, get) => ({
   netStatus: "offline",
   soloLaps: [],
   rivals: [],
+  soloResult: null,
   toasts: [],
   set,
   toast: (text, tone = "info") => {
@@ -72,12 +98,14 @@ const NOBODY: RoomPlayer[] = [];
 const PREFS = "apex-prefs";
 export function loadPrefs() {
   try {
-    const p = JSON.parse(localStorage.getItem(PREFS) ?? "{}") as Partial<GameState>;
+    const p = JSON.parse(localStorage.getItem(PREFS) ?? "{}") as Partial<GameState> & { view?: GameState["camera"] };
     const s = useGame.getState();
     s.set({
       // Saved settings can name a time of day that no longer exists
       timeOfDay: TIMES_OF_DAY.find((t) => t === p.timeOfDay) ?? s.timeOfDay,
-      camera: p.camera ?? s.camera,
+      // Saved as "view": the older "camera" was written before the driver's seat became the default
+      camera: p.view ?? s.camera,
+      difficulty: DIFFICULTIES.find((d) => d === p.difficulty) ?? s.difficulty,
       muted: p.muted ?? s.muted,
       ...(p.autoQuality === false && p.quality ? { quality: p.quality, autoQuality: false } : {}),
     });
@@ -86,10 +114,10 @@ export function loadPrefs() {
   }
   return useGame.subscribe((s, prev) => {
     // The room owner's time of day is not this player's preference.
-    if (s.room || (s.timeOfDay === prev.timeOfDay && s.camera === prev.camera && s.muted === prev.muted && s.quality === prev.quality && s.autoQuality === prev.autoQuality)) return;
-    const { timeOfDay, camera, muted, quality, autoQuality } = s;
+    if (s.room || (s.timeOfDay === prev.timeOfDay && s.camera === prev.camera && s.difficulty === prev.difficulty && s.muted === prev.muted && s.quality === prev.quality && s.autoQuality === prev.autoQuality)) return;
+    const { timeOfDay, camera: view, difficulty, muted, quality, autoQuality } = s;
     try {
-      localStorage.setItem(PREFS, JSON.stringify({ timeOfDay, camera, muted, quality, autoQuality }));
+      localStorage.setItem(PREFS, JSON.stringify({ timeOfDay, view, difficulty, muted, quality, autoQuality }));
     } catch {}
   });
 }

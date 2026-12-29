@@ -32,7 +32,11 @@ export const rt = {
   clock: -3000,
   live: false,
   finished: false,
+  /** solo race time at the flag, ms */
+  finishMs: 0,
   wrongWay: 0,
+  /** seconds the car has been asked to move and has not */
+  stuck: 0,
   position: 1,
   slot: 0,
   remotes: new Map<number, Remote>(),
@@ -46,6 +50,10 @@ export const rt = {
   /** the player's suspension */
   ride: null as Ride | null,
   hitSide: 0,
+  /** the player's body lean on top of the suspension, for the view from the seat */
+  lean: { roll: 0, pitch: 0 },
+  /** last pass within a hair of somebody */
+  nearMiss: { at: -1e9, text: "" },
   events: [] as LapEvent[],
   fps: 60,
 };
@@ -58,7 +66,9 @@ export function placeOnGrid(spec: CarSpec, slot: number, raceClock: boolean) {
   rt.view = { ...rt.prev };
   rt.tracker = new LapTracker(rt.car.s, raceClock ? 0 : null);
   rt.finished = false;
-  rt.wrongWay = 0;
+  rt.finishMs = 0;
+  rt.wrongWay = rt.stuck = 0;
+  rt.nearMiss.at = -1e9;
   rt.shake = rt.hit = 0;
   rt.events = [];
   rt.position = slot + 1;

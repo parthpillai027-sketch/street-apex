@@ -4,6 +4,8 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CARS, type CarId, type CarSpec, type Livery, createRide, stepRide, type Ride } from "@apex/shared";
 import { carMaterials } from "./carMaterials";
+import { Cockpit, haloHoop } from "./Cockpit";
+import { rt } from "./runtime";
 import { contactMaterial, print, quad, type Print } from "./world/contact";
 import { aerofoil, box, canvasTexture, deck, loft, merge, plate, rod, tinted, type Blade, type Section } from "./geo";
 
@@ -157,15 +159,7 @@ function buildBody(spec: CarSpec, l: Livery) {
     aerofoil(beam(0.47, wz - 0.06, wing === "twin" ? 0.22 : 0.18, 0.22), c), aerofoil(beam(0.55, wz - 0.2, wing === "twin" ? 0.2 : 0.15, 0.5), c),
     // gearbox and rear crash structure: the car's bumper
     loft([{ z: -1.7, y: 0.36, w: 0.14, h: 0.13, n: 3 }, { z: -2.1, y: 0.36, w: 0.085, h: 0.085, n: 3 }, { z: -2.44, y: 0.335, w: 0.058, h: 0.09, n: 3.6 }], METAL, 20, 5),
-    // halo
-    tinted(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.3, 0.72, -0.42), new THREE.Vector3(0.315, 0.86, -0.2), new THREE.Vector3(0.27, 0.905, 0.2),
-      new THREE.Vector3(0.12, 0.915, 0.5), new THREE.Vector3(0, 0.915, 0.55), new THREE.Vector3(-0.12, 0.915, 0.5),
-      new THREE.Vector3(-0.27, 0.905, 0.2), new THREE.Vector3(-0.315, 0.86, -0.2), new THREE.Vector3(-0.3, 0.72, -0.42),
-    ]), 48, 0.028, 10), c),
-    rod([0, 0.905, 0.54], [0, 0.63, 0.78], 0.018, 0.03, c, 10),
-    // cockpit opening, headrest, airbox mouth, camera pod
-    tinted(new THREE.SphereGeometry(1, 24, 10).scale(0.235, 0.04, 0.4).translate(0, 0.675, 0.12), DARK),
+    // headrest, airbox mouth, camera pod
     loft([{ z: -0.18, y: 0.7, w: 0.2, h: 0.09, n: 3 }, { z: -0.42, y: 0.74, w: 0.19, h: 0.12, n: 3 }], c, 20, 3),
     tinted(new THREE.SphereGeometry(1, 20, 10).scale(0.088, 0.088, 0.02).translate(0, 0.925, -0.275), DARK),
     box(0.03, 0.1, 0.08, 0, 1.06, -0.5, c), box(0.23, 0.035, 0.09, 0, 1.115, -0.49, METAL),
@@ -205,7 +199,13 @@ function buildBody(spec: CarSpec, l: Livery) {
     box(0.085, 0.155, 0.02, 0, 0.335, -2.448),
     ...mirror((s) => [box(0.018, 0.13, 0.016, s * (hw + 0.024), 0.69, wz - 0.584, "#ffffff", 0, 0, s * -0.2)]),
   ]);
-  return { paint: merge(paint), carbon: merge(carbon), helmet, tail };
+  // Halo and cockpit opening, as others see them; from the seat Cockpit draws its own
+  const halo = merge([
+    haloHoop(0.028, c),
+    rod([0, 0.905, 0.54], [0, 0.63, 0.78], 0.018, 0.03, c, 10),
+    tinted(new THREE.SphereGeometry(1, 24, 10).scale(0.235, 0.04, 0.4).translate(0, 0.675, 0.12), DARK),
+  ]);
+  return { paint: merge(paint), carbon: merge(carbon), halo, helmet, tail };
 }
 
 function buildWheel(width: number) {
@@ -282,8 +282,8 @@ export interface CarHandle {
   pose: CarPose;
 }
 
-export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost?: boolean; hideDriver?: boolean; onRoad?: boolean }>(function F1Car(
-  { carId, livery, ghost = false, hideDriver = false, onRoad = false }, ref,
+export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost?: boolean; hideDriver?: boolean; onRoad?: boolean; mine?: boolean }>(function F1Car(
+  { carId, livery, ghost = false, hideDriver = false, onRoad = false, mine = false }, ref,
 ) {
   const spec = CARS[carId];
   const look = spec.liveries[livery] ?? spec.liveries[0];
@@ -331,6 +331,7 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
       lean.current.pitch += (p.pitch - lean.current.pitch) * k;
       chassis.current.rotation.set(lean.current.pitch + ride.pitch, 0, lean.current.roll + ride.roll);
       chassis.current.position.y = ride.heave;
+      if (mine) Object.assign(rt.lean, lean.current);
     }
     if (ghost) return;
     const u = flameMat.uniforms;
@@ -351,6 +352,8 @@ export const F1Car = forwardRef<CarHandle, { carId: CarId; livery: number; ghost
         <mesh geometry={geo.paint} material={mats.paint} castShadow={!ghost} />
         <mesh geometry={geo.carbon} material={mats.carbon} castShadow={!ghost} />
         {!hideDriver && <mesh geometry={geo.helmet} material={mats.paint} />}
+        {!hideDriver && <mesh geometry={geo.halo} material={mats.carbon} castShadow={!ghost} />}
+        {hideDriver && <Cockpit look={look} />}
         {!ghost && <mesh geometry={geo.tail} material={mats.tail} />}
         {!ghost && (
           <group ref={flame} position={EXHAUST} visible={false}>

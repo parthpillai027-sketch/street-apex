@@ -56,8 +56,11 @@ function onTrack(): Car[] {
       { id: "you", name: g.profile?.username ?? "You", color: color(g), ...me },
       ...rt.rivals.flatMap((r) => {
         const p = others.find((x) => x.slot === r.slot);
+        const done = r.finish !== null;
+        // After the flag the order is the finishing order, not who has driven furthest since
+        const row = g.soloResult?.rows.findIndex((x) => x.id === g.rivals.find((p) => p.slot === r.slot)?.id) ?? -1;
         const ahead = r.tracker.dist > rt.tracker.dist;
-        return p ? [{ id: p.id, name: p.name, color: color(p), you: false, dist: r.tracker.dist, done: false, place: 1 + Number(!ahead) + rt.rivals.filter((o) => o.tracker.dist > r.tracker.dist).length }] : [];
+        return p ? [{ id: p.id, name: p.name, color: color(p), you: false, dist: r.tracker.dist, done, place: row >= 0 ? row + 1 : 1 + Number(!ahead) + rt.rivals.filter((o) => o.tracker.dist > r.tracker.dist).length }] : [];
       }),
     ];
   }

@@ -1,7 +1,9 @@
 "use client";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { CARS, type CarId } from "@apex/shared";
+import { CARS, DIFFICULTIES, type CarId } from "@apex/shared";
+import { audio } from "@/game/audio";
+import { useGame } from "@/game/store";
 import { exitToMenu } from "./actions";
 
 /** Calls fn every animation frame; for HUD text that must not re-render React. */
@@ -63,3 +65,27 @@ export function Swatch({ carId, livery, size = 14 }: { carId: CarId; livery: num
   return <span aria-hidden className="inline-block shrink-0 rounded-[4px] ring-1 ring-white/25" style={{ width: size, height: size, background: `linear-gradient(135deg, ${l.body} 55%, ${l.accent} 55%)` }} />;
 }
 
+
+/** How good the computer drivers are in solo. */
+export function DifficultyPicker() {
+  const level = useGame((s) => s.difficulty);
+  return (
+    <div role="radiogroup" aria-label="Rivals" className="rise flex items-center gap-1 rounded-xl bg-ink/45 p-1 backdrop-blur-md">
+      <span className="px-2.5 text-sm font-medium text-bone/80">Rivals</span>
+      {DIFFICULTIES.map((d) => (
+        <button
+          key={d}
+          role="radio"
+          aria-checked={level === d}
+          onClick={() => {
+            audio.click();
+            useGame.getState().set({ difficulty: d });
+          }}
+          className={`min-h-9 flex-1 rounded-lg px-2 text-sm font-semibold capitalize transition-colors ${level === d ? "bg-bone text-ink" : "text-bone/75 hover:text-bone"}`}
+        >
+          {d}
+        </button>
+      ))}
+    </div>
+  );
+}

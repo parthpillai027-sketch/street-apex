@@ -3,7 +3,7 @@ import { Flag, Trophy, Users, Wrench } from "lucide-react";
 import { CARS, TRACK_NAME } from "@apex/shared";
 import { useGame } from "@/game/store";
 import { go, playSolo, withProfile } from "./actions";
-import { Swatch } from "./primitives";
+import { DifficultyPicker, Swatch } from "./primitives";
 
 export function MainMenu() {
   const carId = useGame((s) => s.carId);
@@ -23,6 +23,7 @@ export function MainMenu() {
         <button className="btn btn-primary rise w-full !justify-start !text-lg" style={{ animationDelay: "60ms" }} onClick={playSolo}>
           <Flag size={20} /> PLAY SOLO
         </button>
+        <DifficultyPicker />
         <button className="btn btn-glass rise w-full !justify-start !text-lg backdrop-blur-md" style={{ animationDelay: "110ms" }} onClick={() => withProfile(() => go("multiplayer"))}>
           <Users size={20} /> MULTIPLAYER
         </button>

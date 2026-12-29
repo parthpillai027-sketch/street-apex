@@ -5,7 +5,7 @@ import {
   CARS, NO_INPUT, PHYSICS_DT, RACE_LAPS, autopilot, collideWithCar, pushClear, resetToTrack, slipstreamFrom, stepCar, stepRivals, trackPoint, wrapAngle, type OtherCar,
 } from "@apex/shared";
 import { audio } from "./audio";
-import { readInput } from "./input";
+import { pollPad, readInput } from "./input";
 import { remotePose, sendState, serverNow } from "./net";
 import { rt } from "./runtime";
 import { showRivals, soloFrame, soloStep, startSolo } from "./solo";
@@ -26,7 +26,9 @@ export function Simulation() {
   }, [screen, runId]);
 
   useFrame(({ camera }, rawDt) => {
-    const dt = Math.min(rawDt, 0.1);
+    // Physics catches up with the wall clock down to two frames a second, so a slow computer gets no extra time
+    const dt = Math.min(rawDt, 0.5);
+    pollPad();
     rt.fps += (1 / Math.max(rawDt, 0.001) - rt.fps) * 0.05;
     const g = useGame.getState();
     const racing = g.screen === "race";
@@ -61,7 +63,7 @@ export function Simulation() {
       stepCar(c, input, rt.spec, PHYSICS_DT);
       for (const o of others) collideWithCar(c, o);
       if (!racing) {
-        soloStep(rt.tracker.update(c.s, rt.clock));
+        if (!rt.finished) soloStep(rt.tracker.update(c.s, rt.clock));
         stepRivals(rt.rivals, c, rt.tracker.dist, rt.clock, PHYSICS_DT);
       }
     }
@@ -106,6 +108,9 @@ export function Simulation() {
     }
     if (tick > 3) beeped.current = 4;
 
+    freeStuck(raw, dt);
+    nearMisses(g.screen === "solo" || racing);
+
     // Contact feedback
     if (c.impact > 1.5) {
       rt.hit = c.impact;
@@ -139,8 +144,45 @@ export function Simulation() {
   return null;
 }
 
+/** Asked to go and going nowhere for two seconds: back on the road without waiting for R. */
+function freeStuck(input: { throttle: number; brake: number }, dt: number) {
+  const trying = input.throttle > 0 !== input.brake > 0 && rt.clock > 0 && !rt.finished;
+  rt.stuck = trying && Math.hypot(rt.car.vx, rt.car.vz) < 2 ? rt.stuck + dt : 0;
+  if (rt.stuck > 2) requestReset();
+}
+
+const sides = new Map<number, { ahead: boolean; hitAt: number }>();
+/** Passing somebody door to door at speed pays a little nitro. */
+function nearMisses(on: boolean) {
+  const c = rt.car;
+  const sin = Math.sin(rt.view.heading);
+  const cos = Math.cos(rt.view.heading);
+  for (const r of rt.remotes.values()) {
+    const v = r.view;
+    if (!v) continue;
+    const dx = v.x - rt.view.x;
+    const dz = v.z - rt.view.z;
+    const along = dx * sin + dz * cos;
+    const side = dx * cos - dz * sin;
+    const was = sides.get(r.slot) ?? { ahead: along > 0, hitAt: -1e9 };
+    if (c.impact > 1 && Math.hypot(dx, dz) < 7) was.hitAt = rt.clock;
+    const rel = Math.abs((c.vx - v.vx) * sin + (c.vz - v.vz) * cos);
+    const ahead = along > 0;
+    if (on && !rt.finished && rt.clock > 3000 && ahead !== was.ahead && Math.abs(along) < 6 && Math.abs(side) < 3.6 && c.forward > 30) {
+      audio.whoosh(side > 0 ? -1 : 1, Math.min(1, 0.35 + rel / 25));
+      if (rel > 3 && !ahead && rt.clock - was.hitAt > 700) {
+        c.nitro = Math.min(1, c.nitro + 0.1);
+        rt.nearMiss = { at: performance.now(), text: "Close pass  +nitro" };
+      }
+    }
+    was.ahead = ahead;
+    sides.set(r.slot, was);
+  }
+}
+
 export function requestReset() {
   if (!rt.live || rt.finished || rt.clock < 0) return;
-  resetToTrack(rt.car);
+  resetToTrack(rt.car, [...rt.remotes.values()].flatMap((r) => r.view ?? []));
+  rt.stuck = 0;
   rt.prev = { x: rt.car.x, z: rt.car.z, heading: rt.car.heading };
 }

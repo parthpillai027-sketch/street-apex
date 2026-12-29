@@ -1,14 +1,15 @@
 "use client";
 import { DoorOpen, Flag, Play, RotateCcw, WifiOff } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { CARS, formatLap } from "@apex/shared";
+import { useEffect, useRef, useState } from "react";
+import { CARS, GRADES, GRADE_TIMES, formatLap } from "@apex/shared";
+import { clearInput } from "@/game/input";
 import { leaveRoom, sendReturn } from "@/game/net";
 import { useGame } from "@/game/store";
 import { exitToMenu, go } from "./actions";
-import { Swatch } from "./primitives";
+import { DifficultyPicker, Swatch } from "./primitives";
 import { QualityPicker, SoundButton, TimeOfDayPicker } from "./TopBar";
 
-const KEYS: [string, string][] = [["W A S D / arrows", "Drive"], ["Space", "Handbrake drift, charges nitro"], ["Shift", "Nitro"], ["C", "Camera"], ["R", "Reset to track"], ["Esc", "Pause"]];
+const KEYS: [string, string][] = [["W A S D / arrows", "Drive"], ["Space", "Handbrake drift, charges nitro"], ["Shift", "Nitro"], ["C", "Camera: driver's seat or chase"], ["R", "Reset to track"], ["Esc", "Pause"], ["Gamepad", "Stick and triggers, A nitro, X drift"]];
 
 export function PauseMenu() {
   const race = useGame((s) => s.screen === "race");
@@ -27,16 +28,79 @@ export function PauseMenu() {
         </div>
         <div className="space-y-2.5">
           <button ref={first} className="btn btn-primary w-full" onClick={() => set({ paused: false })}><Play size={18} /> Resume</button>
-          {!race && <button className="btn btn-glass w-full" onClick={() => set({ paused: false, runId: runId + 1 })}><RotateCcw size={18} /> Restart run</button>}
+          {!race && <button className="btn btn-glass w-full" onClick={() => set({ paused: false, runId: runId + 1 })}><RotateCcw size={18} /> Restart race</button>}
           <button className="btn btn-glass w-full" onClick={exitToMenu}><DoorOpen size={18} /> {race ? "Leave race" : "Exit to menu"}</button>
         </div>
         <div className="mt-5 space-y-3">
+          {!race && <DifficultyPicker />}
           {!race && <TimeOfDayPicker labels />}
           <QualityPicker />
         </div>
         <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm max-md:hidden">
           {KEYS.map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold">{k}</dt><dd className="text-haze">{v}</dd></div>)}
         </dl>
+      </div>
+    </div>
+  );
+}
+
+const ORDINAL = ["", "1st", "2nd", "3rd", "4th"];
+const GRADE_COLOR = { S: "text-taxi", A: "text-sea", B: "text-[#7fb8ff]", C: "text-bone" } as const;
+
+/** Solo finish. Waits a moment so the player sees themselves cross the line. */
+export function SoloResults() {
+  const r = useGame((s) => s.soloResult);
+  const [show, setShow] = useState(false);
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!r) return;
+    const t = setTimeout(() => setShow(true), 1400);
+    return () => {
+      clearTimeout(t);
+      setShow(false);
+    };
+  }, [r]);
+  useEffect(() => {
+    if (show) first.current?.focus();
+  }, [show]);
+  if (!r || !show) return null;
+  const record = r.previousMs === null || r.totalMs < r.previousMs;
+  const next = GRADES[GRADES.indexOf(r.grade) - 1] as "S" | "A" | "B" | undefined;
+  const lead = r.rows[0]!.ms;
+  return (
+    <div className="pointer-events-auto absolute inset-0 z-20 grid place-items-center overflow-y-auto bg-ink/45 p-4 short:p-2">
+      <div role="dialog" aria-modal="true" aria-labelledby="result-title" className="glass rise w-full max-w-[560px] p-6 short:p-4">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h2 id="result-title" className="text-[clamp(2.4rem,6vw,3.6rem)] font-black italic uppercase leading-[0.9] [font-stretch:62%] short:text-4xl">{r.place === 1 ? "You win" : `${ORDINAL[r.place]} place`}</h2>
+            <p className="num mt-2 text-xl font-bold">{formatLap(r.totalMs)}{record && <span className="ml-3 text-base text-sea">New record</span>}</p>
+          </div>
+          <p className="text-center leading-none">
+            <span className={`block text-[5.5rem] font-black italic leading-[0.8] [font-stretch:70%] short:text-6xl ${GRADE_COLOR[r.grade]}`} aria-label={`Grade ${r.grade}`}>{r.grade}</span>
+          </p>
+        </div>
+        <p className="mt-2 text-sm text-haze">
+          Best lap {formatLap(r.bestLapMs)}.{" "}
+          {next ? `${next} grade needs ${formatLap(GRADE_TIMES[next])}.` : "Top grade."}
+          {!record && ` Your record on ${r.difficulty} is ${formatLap(r.previousMs)}.`}
+        </p>
+        <ol className="num mt-4 short:mt-2">
+          {r.rows.map((x, i) => (
+            <li key={x.id} className={`flex items-center gap-2.5 border-t border-white/8 py-2 font-semibold short:py-1 ${x.you ? "text-taxi" : ""}`}>
+              <span className="w-4 font-bold">{i + 1}</span>
+              <Swatch carId={x.carId} livery={x.livery} />
+              <span className="min-w-0 flex-1 truncate">{x.name}</span>
+              <span>{i === 0 ? formatLap(x.ms) : `${x.estimated ? "about " : ""}+${((x.ms - lead) / 1000).toFixed(x.estimated ? 0 : 3)}`}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-4 space-y-2.5 short:mt-2 short:space-y-1.5">
+          <DifficultyPicker />
+          <div className="flex gap-2.5">
+            <button ref={first} className="btn btn-primary flex-1" onClick={() => { clearInput(); useGame.getState().set({ runId: useGame.getState().runId + 1 }); }}><RotateCcw size={18} /> Race again</button>
+            <button className="btn btn-glass" onClick={exitToMenu}><DoorOpen size={18} /> Menu</button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -84,8 +148,10 @@ export function Reconnecting() {
 
 export function Toasts() {
   const toasts = useGame((s) => s.toasts);
+  // Clear of the results panel's buttons
+  const results = useGame((s) => s.screen === "solo" && !!s.soloResult);
   return (
-    <div aria-live="polite" className="pointer-events-none absolute inset-x-0 bottom-24 z-50 flex flex-col items-center gap-2 px-4 pointer-coarse:bottom-56">
+    <div aria-live="polite" className={`pointer-events-none absolute inset-x-0 z-50 flex flex-col gap-2 px-4 ${results ? "top-3 items-end" : "bottom-24 items-center pointer-coarse:bottom-56"}`}>
       {toasts.map((t) => (
         <p key={t.id} className="glass rise max-w-md !rounded-xl px-4 py-2.5 text-center font-semibold">
           <span className={t.tone === "good" ? "text-sea" : t.tone === "bad" ? "text-[#ff9a86]" : ""}>{t.text}</span>

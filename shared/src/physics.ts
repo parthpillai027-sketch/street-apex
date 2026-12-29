@@ -1,5 +1,5 @@
 import type { CarSpec } from "./cars";
-import { LATERAL_LIMIT, OBSTACLES, ROAD_HALF, TRACK, deltaS, projectToTrack, trackPoint } from "./track";
+import { CAR_HALF_WIDTH, ROAD_HALF, TRACK, WALL_AT, projectToTrack, trackPoint, wallAt, type Projection } from "./track";
 
 /** Arcade vehicle model. Fixed-step, allocation-light, no rendering dependencies. */
 export const PHYSICS_DT = 1 / 120;
@@ -65,6 +65,33 @@ export function wrapAngle(a: number): number {
   a = (a + Math.PI) % (2 * Math.PI);
   return a < 0 ? a + Math.PI : a - Math.PI;
 }
+
+let wallSlope = 0;
+/** How far the deepest corner of the car is into the wall on that side; leaves the wall's slope there in wallSlope. */
+function wallDepth(c: CarState, p: Projection, side: number, solids: boolean) {
+  let deep = 0;
+  wallSlope = 0;
+  if (Math.abs(p.lateral) < WALL_AT - 8.5) return 0;
+  const sin = Math.sin(c.heading);
+  const cos = Math.cos(c.heading);
+  const ahead = sin * p.tx + cos * p.tz;
+  const left = sin * p.tz - cos * p.tx;
+  const k = TRACK.samples[p.index]!.k;
+  for (let i = 0; i < 4; i++) {
+    const f = i & 1 ? CAR_BOX[1] : -CAR_BOX[1];
+    const l = i & 2 ? CAR_HALF_WIDTH : -CAR_HALF_WIDTH;
+    const along = f * ahead - l * left;
+    const wall = solids ? wallAt(p.s + along, side) : FLAT_WALL;
+    // The road curves away from the straight line to the corner
+    const over = side * (p.lateral + f * left + l * ahead - (k * along * along) / 2) - wall.at;
+    if (over > deep) {
+      deep = over;
+      wallSlope = wall.slope;
+    }
+  }
+  return deep;
+}
+const FLAT_WALL = { at: WALL_AT, slope: 0 };
 
 export function stepCar(c: CarState, input: CarInput, spec: CarSpec, dt: number, solids = true): void {
   const speed0 = Math.hypot(c.vx, c.vz);
@@ -141,37 +168,45 @@ export function stepCar(c: CarState, input: CarInput, spec: CarSpec, dt: number,
   c.x += c.vx * dt;
   c.z += c.vz * dt;
 
-  if (solids) for (const o of OBSTACLES) if (Math.abs(deltaS(o.s, c.s)) < 10) {
-    hitCircle(c, o.hitX, o.hitZ, o.hitR + 1.05, 0, 0, 1);
-    hitBox(c, o, TAXI_BOX, 0, 0, 1);
-  }
-
-  // Walls
+  // Walls, and the parked taxis they bulge round. Every corner of the car counts, so a nose cannot poke through.
   let p = projectToTrack(c.x, c.z, c.trackIndex);
-  if (Math.abs(p.lateral) > LATERAL_LIMIT) {
-    const side = Math.sign(p.lateral);
-    const q = trackPoint(p.s, side * LATERAL_LIMIT);
+  const side = p.lateral < 0 ? -1 : 1;
+  const deep = wallDepth(c, p, side, solids);
+  if (deep > 0) {
+    const q = trackPoint(p.s, p.lateral - side * deep);
+    const slope = wallSlope;
+    const len = Math.hypot(1, slope);
+    const wx = (p.tx + p.tz * side * slope) / len;
+    const wz = (p.tz - p.tx * side * slope) / len;
+    const wallHeading = Math.atan2(wx, wz);
     c.x = q.x;
     c.z = q.z;
-    const nx = q.tz * side;
-    const nz = -q.tx * side;
+    const nx = wz * side;
+    const nz = -wx * side;
     const into = c.vx * nx + c.vz * nz;
     if (into > 0) {
-      let along = c.vx * q.tx + c.vz * q.tz;
+      let along = c.vx * wx + c.vz * wz;
       along *= 1 - Math.min(0.4, Math.max(0, into - 2) * 0.014);
-      along -= Math.sign(along) * Math.min(Math.abs(along), 9 * dt);
+      along -= Math.sign(along) * Math.min(Math.abs(along), 19 * dt);
       const out = -into * 0.22;
-      c.vx = q.tx * along + nx * out;
-      c.vz = q.tz * along + nz * out;
+      c.vx = wx * along + nx * out;
+      c.vz = wz * along + nz * out;
       // Nudge the nose along the wall so a glancing hit does not pin the car.
-      const wallHeading = along >= 0 ? q.heading : q.heading + Math.PI;
-      c.heading = wrapAngle(c.heading + wrapAngle(wallHeading - c.heading) * Math.min(1, 5 * dt + into * 0.006));
+      c.heading = wrapAngle(c.heading + wrapAngle((along >= 0 ? wallHeading : wallHeading + Math.PI) - c.heading) * Math.min(1, 8 * dt + into * 0.006));
       if (into > c.impact) {
         c.impact = into;
         c.impactSide = side;
       }
     }
     p = projectToTrack(c.x, c.z, p.index);
+    // Turning the nose can swing a corner back in
+    const still = wallDepth(c, p, side, solids);
+    if (still > 0) {
+      const w = trackPoint(p.s, p.lateral - side * still);
+      c.x = w.x;
+      c.z = w.z;
+      p = projectToTrack(c.x, c.z, p.index);
+    }
   }
   c.trackIndex = p.index;
   c.s = p.s;
@@ -221,7 +256,6 @@ export interface Box {
 }
 /** Half width and half length of the drawn bodywork, with a finger of air round it */
 export const CAR_BOX = [1.04, 3.12] as const;
-const TAXI_BOX = [0.95, 2.3] as const;
 const push = { x: 0, z: 0, depth: 0 };
 
 /** Shortest way out of one rectangle for another: true and fills push when they overlap. */
@@ -297,8 +331,11 @@ export function gearbox(spec: CarSpec, forward: number): { gear: number; rpm: nu
   return { gear: i + 1, rpm: i === 0 ? 0.2 + 0.8 * u : 0.55 + 0.45 * u };
 }
 
-/** Put the car back on the centreline, stationary, facing the right way. */
-export function resetToTrack(c: CarState): void {
-  const p = trackPoint(c.s, clamp(c.lateral, -6, 6));
-  Object.assign(c, { x: p.x, z: p.z, heading: p.heading, vx: 0, vz: 0, yawRate: 0, steer: 0, drifting: false, forward: 0, slip: 0 });
+/** Put the car back on the road, stationary, facing the right way, and not on top of anybody. */
+export function resetToTrack(c: CarState, others: readonly Box[] = []): void {
+  const near = clamp(c.lateral, -6, 6);
+  const free = [near, 0, 5, -5, 2.5, -2.5].map((l) => trackPoint(c.s, l)).find((p) => others.every((o) => !overlap(p, CAR_BOX, o, CAR_BOX)));
+  const p = free ?? trackPoint(c.s, near);
+  const at = projectToTrack(p.x, p.z, c.trackIndex);
+  Object.assign(c, { x: p.x, z: p.z, heading: p.heading, vx: 0, vz: 0, yawRate: 0, steer: 0, drifting: false, forward: 0, slip: 0, lateral: at.lateral });
 }
