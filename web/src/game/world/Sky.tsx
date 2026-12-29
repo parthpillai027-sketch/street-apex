@@ -69,7 +69,7 @@ export function Sky() {
       <hemisphereLight args={[a.hemiSky, a.hemiGround, a.hemi]} />
       {([0, 1] as const).map((i) => (
         <directionalLight
-          key={`${quality}${i}${a.sunPower > 0}`}
+          key={`${quality}${i}`}
           ref={(l) => {
             lights.current[i] = l;
             if (l) l.shadow.camera = shadowCamera(i);
@@ -77,7 +77,7 @@ export function Sky() {
           color={a.sun}
           // With shadows on, the shaders fold both into the first; see sunlight.ts
           intensity={i ? 0 : a.sunPower}
-          castShadow={quality !== "low" && a.sunPower > 0}
+          castShadow={quality !== "low"}
           shadow-mapSize={quality === "high" ? [2048, 2048] : [1536, 1536]}
           shadow-bias={0}
           shadow-normalBias={CASCADES[i].lift}

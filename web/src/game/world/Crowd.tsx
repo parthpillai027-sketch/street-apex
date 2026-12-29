@@ -33,14 +33,14 @@ function streetMaterial() {
   return withSurface(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), "plaster", {
     key: "street", tint: 1, bump: 0.12, vertex: vary(),
     fragment: {
-      head: "varying vec3 vVary; varying float vHigh; varying vec2 vPart; uniform float uLamps,uPower; float finish;",
+      head: "varying vec3 vVary; varying float vHigh; varying vec2 vPart; uniform float uLamps; float finish;",
       colour: `finish=floor(vPart.y*5.+.5); ${DIRT}
         if(finish>4.5) dust*=.3;
         diffuseColor.rgb=mix(diffuseColor.rgb*(.86+.28*fract(vVary.y)),vec3(.2,.155,.115),dust*.75);`,
       rough: `roughnessFactor=finish<.5?.3:finish<1.5?.9:finish<2.5?.82:finish<3.5?.07:finish<4.5?.34:.4;
         roughnessFactor=mix(roughnessFactor,.95,dust); metalnessFactor=finish>3.5&&finish<4.5?.85*(1.-dust):0.;
-        if(finish>4.5&&vVary.y<1.) totalEmissiveRadiance+=diffuseColor.rgb*(.12*uPower+(diffuseColor.g>.2?3.2:1.3)*uLamps);`,
-      uniforms: { uLamps: U.uLamps, uPower: U.uPower },
+        if(finish>4.5&&vVary.y<1.) totalEmissiveRadiance+=diffuseColor.rgb*(.12+(diffuseColor.g>.2?3.2:1.3)*uLamps);`,
+      uniforms: { uLamps: U.uLamps },
     },
   });
 }

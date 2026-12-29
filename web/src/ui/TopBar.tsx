@@ -1,5 +1,5 @@
 "use client";
-import { CloudMoon, LogOut, Moon, Settings2, Sun, Sunset, UserRound, Volume2, VolumeX } from "lucide-react";
+import { LogOut, Moon, Settings2, Sun, Sunset, UserRound, Volume2, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { formatLap, TIMES_OF_DAY, type TimeOfDay } from "@apex/shared";
 import { api } from "@/lib/api";
@@ -9,7 +9,7 @@ import { sendTime } from "@/game/net";
 import { useGame, type Quality } from "@/game/store";
 import { adoptProfile } from "./actions";
 
-const ICON: Record<TimeOfDay, typeof Sun> = { golden: Sun, dusk: Sunset, midnight: Moon, overcast: CloudMoon };
+const ICON: Record<TimeOfDay, typeof Sun> = { golden: Sun, dusk: Sunset, midnight: Moon };
 
 export function TimeOfDayPicker({ labels = false }: { labels?: boolean }) {
   const tod = useGame((s) => s.timeOfDay);
@@ -22,7 +22,7 @@ export function TimeOfDayPicker({ labels = false }: { labels?: boolean }) {
     else useGame.getState().set({ timeOfDay: t });
   };
   return (
-    <div role="radiogroup" aria-label="Time of day" className={`gap-1 rounded-xl bg-black/30 p-1 ${labels ? "grid w-full grid-cols-2" : "flex"}`}>
+    <div role="radiogroup" aria-label="Time of day" className={`flex gap-1 rounded-xl bg-black/30 p-1 ${labels ? "w-full" : ""}`}>
       {TIMES_OF_DAY.map((t) => {
         const I = ICON[t];
         return (
@@ -34,7 +34,7 @@ export function TimeOfDayPicker({ labels = false }: { labels?: boolean }) {
             title={ATMOSPHERES[t].label}
             disabled={locked}
             onClick={() => pick(t)}
-            className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold transition-colors ${labels ? "flex-1" : ""} ${tod === t ? "bg-bone text-ink" : "text-haze enabled:hover:text-bone disabled:opacity-40"}`}
+            className={`flex min-h-9 items-center justify-center rounded-lg text-sm font-semibold transition-colors ${labels ? "flex-1 gap-1 px-1" : "gap-1.5 px-2.5"} ${tod === t ? "bg-bone text-ink" : "text-haze enabled:hover:text-bone disabled:opacity-40"}`}
           >
             <I size={17} />
             {labels && <span className="whitespace-nowrap [font-stretch:80%]">{ATMOSPHERES[t].label}</span>}

@@ -1,6 +1,6 @@
 "use client";
 import { create } from "zustand";
-import type { CarId, LapTime, RoomPlayer, RoomSnapshot, TimeOfDay } from "@apex/shared";
+import { TIMES_OF_DAY, type CarId, type LapTime, type RoomPlayer, type RoomSnapshot, type TimeOfDay } from "@apex/shared";
 import type { Profile } from "@/lib/api-types";
 
 export type Screen = "menu" | "garage" | "leaderboard" | "multiplayer" | "solo" | "race" | "podium";
@@ -43,7 +43,7 @@ export const useGame = create<GameState>((set, get) => ({
   screen: "menu",
   carId: "malabar",
   livery: 0,
-  timeOfDay: "overcast",
+  timeOfDay: "dusk",
   quality: "high",
   autoQuality: true,
   camera: "chase",
@@ -75,7 +75,8 @@ export function loadPrefs() {
     const p = JSON.parse(localStorage.getItem(PREFS) ?? "{}") as Partial<GameState>;
     const s = useGame.getState();
     s.set({
-      timeOfDay: p.timeOfDay ?? s.timeOfDay,
+      // Saved settings can name a time of day that no longer exists
+      timeOfDay: TIMES_OF_DAY.find((t) => t === p.timeOfDay) ?? s.timeOfDay,
       camera: p.camera ?? s.camera,
       muted: p.muted ?? s.muted,
       ...(p.autoQuality === false && p.quality ? { quality: p.quality, autoQuality: false } : {}),

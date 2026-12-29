@@ -1,6 +1,6 @@
 import type { CarId } from "./cars";
 
-export const TIMES_OF_DAY = ["golden", "dusk", "midnight", "overcast"] as const;
+export const TIMES_OF_DAY = ["golden", "dusk", "midnight"] as const;
 export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
 export const isTimeOfDay = (v: unknown): v is TimeOfDay => (TIMES_OF_DAY as readonly unknown[]).includes(v);
 

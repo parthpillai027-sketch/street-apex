@@ -19,7 +19,7 @@ const VIEWS: Record<string, View> = {
   top: { pos: [0.01, 15, 0.2], at: [0, 0, 0.2], fov: 15 },
 };
 
-/** /studio?view=rear&car=malabar&livery=0&sky=golden|dusk|midnight|overcast, or cam=x,y,z,atX,atY,atZ,fov to line up with a photo */
+/** /studio?view=rear&car=malabar&livery=0&sky=golden|dusk|midnight, or cam=x,y,z,atX,atY,atZ,fov to line up with a photo */
 export function Studio() {
   const [q, setQ] = useState<{ view: View; car: CarId; livery: number } | null>(null);
   useEffect(() => {
@@ -28,7 +28,7 @@ export function Studio() {
     const c = p.get("cam")?.split(",").map(Number);
     const custom: View | null = c?.length === 7 && c.every(Number.isFinite) ? { pos: [c[0]!, c[1]!, c[2]!], at: [c[3]!, c[4]!, c[5]!], fov: c[6]! } : null;
     const sky = p.get("sky");
-    useGame.getState().set({ quality: "high", timeOfDay: sky === "dusk" || sky === "midnight" || sky === "overcast" ? sky : "golden" });
+    useGame.getState().set({ quality: "high", timeOfDay: sky === "dusk" || sky === "midnight" ? sky : "golden" });
     setQ({ view: custom ?? VIEWS[p.get("view") ?? ""] ?? VIEWS.rear!, car: isCarId(car) ? car : "malabar", livery: Number(p.get("livery")) || 0 });
   }, []);
   const floor = useMemo(() => surface("asphalt", {}, { vertexColors: false, color: "#5a5a5e" }), []);

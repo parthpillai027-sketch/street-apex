@@ -1,10 +1,9 @@
 "use client";
 import { Suspense, useEffect, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Bloom, EffectComposer, HueSaturation, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
-import { useAtmosphere } from "./atmosphere";
 import { CameraRig } from "./CameraRig";
 import { GhostCar, PlayerCar, Podium, RemoteCars, ShowcaseCar } from "./Cars";
 import { Effects, clearEffects } from "./Effects";
@@ -89,14 +88,12 @@ function GhostKeyed() {
 
 function Post() {
   const quality = useGame((s) => s.quality);
-  const { colour = 1 } = useAtmosphere();
   if (quality === "low") return null;
   return (
-    <EffectComposer key={`${quality}${colour}`} multisampling={quality === "high" ? 4 : 0} stencilBuffer={false}>
+    <EffectComposer key={quality} multisampling={quality === "high" ? 4 : 0} stencilBuffer={false}>
       <Bloom mipmapBlur intensity={0.62} luminanceThreshold={0.95} luminanceSmoothing={0.25} radius={0.72} />
       <Vignette offset={0.24} darkness={0.58} />
       <ToneMapping mode={ToneMappingMode.NEUTRAL} />
-      {colour < 1 ? <HueSaturation saturation={colour - 1} /> : <></>}
     </EffectComposer>
   );
 }

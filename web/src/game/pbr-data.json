@@ -109,10 +109,6 @@
   "midnight": {
    "turn": 0.48351,
    "elevation": 13.8
-  },
-  "overcast": {
-   "turn": 0.47884,
-   "elevation": 37.45
   }
  }
 }

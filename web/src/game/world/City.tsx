@@ -2,7 +2,7 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { TRACK_LENGTH, WALL_AT, trackPoint } from "@apex/shared";
-import { signLight, useAtmosphere } from "../atmosphere";
+import { useAtmosphere } from "../atmosphere";
 import { Instances } from "../Instances";
 import { surface, withSurface } from "../pbr";
 import { box, canvasTexture, merge, rng, rod, tinted, type Place } from "../geo";
@@ -271,7 +271,7 @@ export function City() {
   }, []);
   useEffect(() => {
     mats.facade.emissiveIntensity = mats.far.emissiveIntensity = a.windows * 1.5;
-    mats.glass.color.setScalar(signLight(a, 0.5 + a.windows * 0.75));
+    mats.glass.color.setScalar(0.5 + a.windows * 0.75);
   }, [a, mats]);
 
   const byKind = useMemo(() => KINDS.map((_, v) => lots.filter((l) => l.variant === v).map((l): Place => ({ x: l.x, z: l.z, ry: l.ry, color: l.color, scale: l.scale }))), [lots]);
@@ -348,7 +348,7 @@ function Skyline({ facade }: { facade: THREE.Material }) {
           <meshBasicMaterial color={haze} fog={false} />
         </mesh>
         <points geometry={lights}>
-          <pointsMaterial color={new THREE.Color("#ffd9a0").multiplyScalar(signLight(a, 0.4 + 2 * a.lamps))} size={2.2} sizeAttenuation={false} fog={false} toneMapped={false} />
+          <pointsMaterial color={new THREE.Color("#ffd9a0").multiplyScalar(0.4 + 2 * a.lamps)} size={2.2} sizeAttenuation={false} fog={false} toneMapped={false} />
         </points>
       </group>
     </>

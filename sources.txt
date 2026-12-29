@@ -47,14 +47,6 @@ web/public/sky/midnight.hdr
   file     https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/qwantani_moonrise_puresky_2k.hdr
   sha256   810443e6c76c60505e389ce52f29096d6d574251e29c1ae95de1b1972f2998d8
 
-web/public/sky/overcast.hdr
-  title    Kloppenheim 07 (Pure Sky)
-  author   Greg Zaal, Jarod Guest
-  library  Poly Haven, CC0 1.0
-  page     https://polyhaven.com/a/kloppenheim_07_puresky
-  file     https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloppenheim_07_puresky_2k.hdr
-  sha256   e06e7f63d48dbe86a5f5a7f987920fa87fd1bfc9de017ce74ce91617b33161c1
-
 
 SURFACE TEXTURES
 

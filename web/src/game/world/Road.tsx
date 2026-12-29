@@ -3,7 +3,7 @@ import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { TRACK_LENGTH, WALL_AT } from "@apex/shared";
-import { U, signLight, useAtmosphere } from "../atmosphere";
+import { U, useAtmosphere } from "../atmosphere";
 import { useGame } from "../store";
 import { damageTexture, roadChunks } from "./roadMesh";
 import { PBR_GLSL, lite, surface, surfaceMaps } from "../pbr";
@@ -253,7 +253,7 @@ export function Road() {
   const wall = useMemo(() => surface("concrete", { bump: 0.8 }, { side: THREE.DoubleSide }), []);
   const a = useAtmosphere();
   // The strips on the barriers stay easy to see at dusk and midnight
-  const strip = signLight(a, a.lamps < 0.5 ? 0.92 : 2.65);
+  const strip = a.lamps < 0.5 ? 0.92 : 2.65;
 
   return (
     <>
