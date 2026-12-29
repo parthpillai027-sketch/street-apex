@@ -5,18 +5,14 @@ float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p*2.03+17.1; a*=.5; } return s; }
 `;
 
-/** Sky colour for a view direction; shared by the dome and the sea. */
+/** The sky photo in a view direction; shared by the dome, the reflections and the sea. blur is a mip level. */
 export const SKY = /* glsl */ `
-uniform vec3 uSunDir,uSun,uZenith,uMid,uHorizon;
-vec3 skyColor(vec3 d){
-  float h=max(d.y,0.);
-  vec3 c=mix(uHorizon,uMid,smoothstep(0.,.2,h));
-  c=mix(c,uZenith,smoothstep(.1,.62,h));
-  float s=max(dot(d,normalize(uSunDir)),0.);
-  // Away from the sun the horizon cools off.
-  float side=dot(normalize(d.xz+1e-4),normalize(uSunDir.xz))*.5+.5;
-  c=mix(c,mix(uMid,uZenith,.45),(1.-side)*(1.-smoothstep(0.,.35,h))*.65);
-  c+=uSun*(pow(s,6.)*.22+pow(s,60.)*.35);
-  return c;
+uniform vec3 uSunDir,uSun,uHorizon; uniform sampler2D uSky; uniform float uSkyTurn,uSkyGain;
+vec3 skyColor(vec3 d,float blur){
+  // Below the horizon the photo is mirrored, as calm water would
+  d.y=max(abs(d.y),.004);
+  d=normalize(d);
+  vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5+uSkyTurn,asin(d.y)*.31830989+.5);
+  return textureLod(uSky,uv,blur).rgb*uSkyGain;
 }
 `;

@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { OBSTACLES, TRACK_LENGTH, trackPoint } from "@apex/shared";
 import { U, useAtmosphere } from "../atmosphere";
+import { chrome, surface, withSurface } from "../pbr";
 import { Instances } from "../Instances";
 import { box, canvasTexture, merge, rng, rod, tinted, type Place } from "../geo";
 import { COAST, METRO, clearance, inRange } from "./layout";
@@ -47,7 +48,7 @@ export function Lamps() {
       c.fillRect(0, 0, 128, 128);
     });
     return {
-      pole: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.6 }),
+      pole: surface("steel", { bump: 0.6 }),
       bulb: new THREE.MeshBasicMaterial({ toneMapped: false }),
       pool: new THREE.MeshBasicMaterial({ map: soft, ...additive }),
       halo: new THREE.PointsMaterial({ map: soft, size: 6.4, ...additive }),
@@ -83,16 +84,24 @@ export function Lamps() {
   );
 }
 
+const SWAY = {
+  uniforms: { uTime: U.uTime },
+  head: "uniform float uTime;",
+  body: `{ float ph=instanceMatrix[3].x*.13+instanceMatrix[3].z*.09; float k=max(position.y-5.,0.)*.035; float r=length(position.xz-vec2(1.5,0.));
+    transformed.x+=sin(uTime*1.3+ph)*k; transformed.z+=cos(uTime*1.05+ph)*k*.7; transformed.y+=sin(uTime*2.3+ph+position.x*1.7)*r*step(8.,position.y)*.035; }`,
+};
+
 /** Coconut palms on the coastal median, plus a few inland. */
 export function Palms() {
   const geo = useMemo(() => {
+    const trunk: THREE.BufferGeometry[] = [];
     const parts: THREE.BufferGeometry[] = [];
     let px = 0;
     let py = 0;
     for (let i = 0; i < 8; i++) {
       const nx = 1.5 * ((i + 1) / 8) ** 2;
       const ny = ((i + 1) / 8) * 9;
-      parts.push(rod([px, py, 0], [nx, ny, 0], 0.27 - i * 0.017, 0.24 - i * 0.017, i % 2 ? "#6f5a4a" : "#7d6654", 7));
+      trunk.push(rod([px, py, 0], [nx, ny, 0], 0.27 - i * 0.017, 0.24 - i * 0.017, i % 2 ? "#6f5a4a" : "#7d6654", 7));
       px = nx;
       py = ny;
     }
@@ -128,18 +137,13 @@ export function Palms() {
     fr.computeVertexNormals();
     parts.push(fr);
     for (let i = 0; i < 4; i++) parts.push(tinted(new THREE.SphereGeometry(0.17, 8, 6).translate(px + Math.cos(i * 1.7) * 0.28, py - 0.25, Math.sin(i * 1.7) * 0.28), "#6d6a2c"));
-    return merge(parts);
+    return { trunk: merge(trunk), crown: merge(parts) };
   }, []);
   const mat = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = U.uTime;
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;").replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-        { float ph=instanceMatrix[3].x*.13+instanceMatrix[3].z*.09; float k=max(position.y-5.,0.)*.035; float r=length(position.xz-vec2(1.5,0.));
-          transformed.x+=sin(uTime*1.3+ph)*k; transformed.z+=cos(uTime*1.05+ph)*k*.7; transformed.y+=sin(uTime*2.3+ph+position.x*1.7)*r*step(8.,position.y)*.035; }`,
-      );
+      Object.assign(sh.uniforms, SWAY.uniforms);
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\n${SWAY.head}`).replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY.body}`);
     };
     return m;
   }, []);
@@ -155,30 +159,45 @@ export function Palms() {
     }
     return out;
   }, []);
-  return <Instances geometry={geo} material={mat} places={places} castShadow />;
+  const bark = useMemo(() => surface("bark", { tint: 0.5, vertex: SWAY, key: "palm" }), []);
+  return (
+    <>
+      <Instances geometry={geo.trunk} material={bark} places={places} castShadow />
+      <Instances geometry={geo.crown} material={mat} places={places} castShadow />
+    </>
+  );
 }
 
+/** A Padmini, split by what each part is made of. */
 export function taxiGeometry() {
   const Y = "#f2b41b";
   const K = "#131217";
-  const body = [
-    box(1.62, 0.5, 4.2, 0, 0.62, 0, K), box(1.66, 0.09, 4.24, 0, 0.72, 0, K),
-    // Padmini: upright cabin, yellow roof
-    ...[1, -1].map((s) => box(0.05, 0.5, 2.1, s * 0.68, 1.12, -0.15, "#1f2a33", 0, 0, s * 0.12)),
-    box(1.3, 0.5, 0.05, 0, 1.12, 0.93, "#1f2a33", 0, -0.42), box(1.3, 0.5, 0.05, 0, 1.12, -1.26, "#1f2a33", 0, 0.36),
-    box(1.32, 0.09, 1.9, 0, 1.4, -0.16, Y), box(0.5, 0.17, 0.2, 0, 1.52, 0, "#fff3c9"),
-    // luggage rack
-    ...[-0.5, 0.5].map((x) => rod([x, 1.55, -0.95], [x, 1.55, 0.6], 0.02, 0.02, "#9a9a9a")),
-    ...[-0.9, -0.4].map((z) => rod([-0.5, 1.55, z], [0.5, 1.55, z], 0.02, 0.02, "#9a9a9a")),
-    box(1.7, 0.13, 0.12, 0, 0.46, 2.13, "#c9c9cc"), box(1.7, 0.13, 0.12, 0, 0.46, -2.13, "#c9c9cc"), box(0.9, 0.2, 0.04, 0, 0.68, 2.12, "#a7a7ab"),
-    ...[1, -1].flatMap((s) => [
-      tinted(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12).rotateX(Math.PI / 2).translate(s * 0.62, 0.7, 2.12), "#fff2cf"),
-      box(0.16, 0.12, 0.04, s * 0.68, 0.68, -2.12, "#c01818"),
-      ...[1.32, -1.3].map((z) => tinted(new THREE.CylinderGeometry(0.31, 0.31, 0.2, 16).rotateZ(Math.PI / 2).translate(s * 0.74, 0.31, z), "#0c0c0e")),
-      ...[1.32, -1.3].map((z) => tinted(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 12).rotateZ(Math.PI / 2).translate(s * 0.74, 0.31, z), "#bdbdc2")),
+  const SILVER = "#e6e6ea";
+  const GLASS = "#141b21";
+  const wheels = [1, -1].flatMap((s) => [1.32, -1.3].map((z) => [s, z] as const));
+  return {
+    paint: merge([
+      box(1.62, 0.5, 4.2, 0, 0.62, 0, K), box(1.32, 0.09, 1.9, 0, 1.4, -0.16, Y), box(0.5, 0.17, 0.2, 0, 1.52, 0, "#fff3c9"),
     ]),
-  ];
-  return merge(body);
+    glass: merge([
+      ...[1, -1].map((s) => box(0.05, 0.5, 2.1, s * 0.68, 1.12, -0.15, GLASS, 0, 0, s * 0.12)),
+      box(1.3, 0.5, 0.05, 0, 1.12, 0.93, GLASS, 0, -0.42), box(1.3, 0.5, 0.05, 0, 1.12, -1.26, GLASS, 0, 0.36),
+      ...[1, -1].flatMap((s) => [
+        tinted(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12).rotateX(Math.PI / 2).translate(s * 0.62, 0.7, 2.12), "#fff2cf"),
+        box(0.16, 0.12, 0.04, s * 0.68, 0.68, -2.12, "#c01818"),
+      ]),
+    ]),
+    chrome: merge([
+      ...[1, -1].map((s) => rod([-0.86, 0.46, s * 2.14], [0.86, 0.46, s * 2.14], 0.07, 0.07, SILVER, 14)),
+      ...[1, -1].map((s) => box(0.02, 0.035, 4, s * 0.82, 0.74, 0, SILVER)),
+      box(0.9, 0.2, 0.04, 0, 0.68, 2.12, "#b9b9be"),
+      ...[1, -1].map((s) => tinted(new THREE.TorusGeometry(0.112, 0.016, 8, 20).translate(s * 0.62, 0.7, 2.14), SILVER)),
+      ...[-0.5, 0.5].map((x) => rod([x, 1.55, -0.95], [x, 1.55, 0.6], 0.02, 0.02, SILVER)),
+      ...[-0.9, -0.4].map((z) => rod([-0.5, 1.55, z], [0.5, 1.55, z], 0.02, 0.02, SILVER)),
+      ...wheels.map(([s, z]) => tinted(new THREE.SphereGeometry(0.17, 16, 8).scale(0.3, 1, 1).translate(s * 0.83, 0.31, z), SILVER)),
+    ]),
+    rubber: merge(wheels.map(([s, z]) => tinted(new THREE.CylinderGeometry(0.31, 0.31, 0.2, 20).rotateZ(Math.PI / 2).translate(s * 0.74, 0.31, z), "#131315"))),
+  };
 }
 
 export function Taxis() {
@@ -190,16 +209,21 @@ export function Taxis() {
     for (let s = COAST.from + 30; s < COAST.to - 30; s += 19) if (r() < 0.62) out.push(at(s + r() * 5, -30.4, Math.PI));
     return out;
   }, []);
-  const mat = useMemo(() => new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.8, metalness: 0.1 }), []);
+  const mats = useMemo(() => ({
+    paint: withSurface(new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.05 }), "steel", { bump: 0.12, rough: 0.55, metal: 0 }),
+    chrome: chrome(),
+    rubber: surface("rubber", { metres: 0.3, rough: 1.6 }),
+    glass: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.04, metalness: 0, envMapIntensity: 1.4 }),
+  }), []);
   // Hazard cones ahead of each taxi that intrudes on the road
   const cone = useMemo(() => merge([
     tinted(new THREE.ConeGeometry(0.19, 0.62, 12).translate(0, 0.34, 0), (_x, y) => new THREE.Color(y > 0.24 && y < 0.42 ? "#ffffff" : "#ff5a14")), box(0.44, 0.04, 0.44, 0, 0.02, 0, "#ff5a14"),
   ]), []);
   const cones = useMemo(() => OBSTACLES.flatMap((o) => [4, 6.5, 9].map((d, i): Place => at(o.s - d, Math.sign(o.lateral) * (9.4 + i * 1.1)))), []);
-  const coneMat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: "#ff5a14", emissiveIntensity: 0.12 }), []);
+  const coneMat = useMemo(() => surface("rubber", { metres: 0.5, bump: 0.6 }, { emissive: "#ff5a14", emissiveIntensity: 0.12 }), []);
   return (
     <>
-      <Instances geometry={geo} material={mat} places={places} castShadow />
+      {(["paint", "chrome", "rubber", "glass"] as const).map((k) => <Instances key={k} geometry={geo[k]} material={mats[k]} places={places} castShadow={k === "paint"} />)}
       <Instances geometry={cone} material={coneMat} places={cones} castShadow />
     </>
   );
@@ -252,7 +276,8 @@ export function Metro() {
       c.rotation.y = p.heading;
     });
   });
-  const concrete = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), []);
+  const concrete = useMemo(() => surface("concrete"), []);
+  const shell = useMemo(() => withSurface(new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 0.6, clearcoatRoughness: 0.12 }), "steel", { bump: 0.25, rough: 0.7, metal: 0.4 }), []);
   const lit = 0.5 + a.lamps * 1.9;
   return (
     <>
@@ -262,7 +287,7 @@ export function Metro() {
       <group ref={train}>
         {[0, 1, 2, 3].map((i) => (
           <group key={i}>
-            <mesh geometry={coach} material={concrete} castShadow />
+            <mesh geometry={coach} material={shell} castShadow />
             <mesh geometry={windows}><meshBasicMaterial color={new THREE.Color("#fff0c8").multiplyScalar(0.7 + a.lamps * 0.9)} toneMapped={false} /></mesh>
           </group>
         ))}
@@ -377,6 +402,7 @@ function boardTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) 
 export function Gantry() {
   const a = useAtmosphere();
   const p = trackPoint(3);
+  const steel = useMemo(() => surface("steel"), []);
   const frame = useMemo(() => merge([
     ...[1, -1].flatMap((s) => [box(0.5, 9.4, 0.5, s * 14.5, 4.7, 0.9, "#26242c"), box(0.5, 9.4, 0.5, s * 14.5, 4.7, -0.9, "#26242c"), ...[2, 4, 6, 8].map((y) => box(0.2, 0.2, 1.8, s * 14.5, y, 0, "#26242c"))]),
     box(30, 0.35, 0.35, 0, 6.6, 0.8, "#26242c"), box(30, 0.35, 0.35, 0, 9.4, 0.8, "#26242c"), box(30, 0.35, 0.35, 0, 6.6, -0.8, "#26242c"), box(30, 0.35, 0.35, 0, 9.4, -0.8, "#26242c"),
@@ -410,7 +436,7 @@ export function Gantry() {
   });
   return (
     <group position={[p.x, 0, p.z]} rotation-y={p.heading}>
-      <mesh geometry={frame} castShadow><meshStandardMaterial vertexColors roughness={0.5} metalness={0.5} /></mesh>
+      <mesh geometry={frame} castShadow><primitive object={steel} attach="material" /></mesh>
       <mesh position={[0, 8, -1]} rotation-y={Math.PI}>
         <planeGeometry args={[27.6, 2.55]} />
         <meshBasicMaterial map={board} color={new THREE.Color().setScalar(0.9 + a.lamps * 0.4)} toneMapped={false} />
@@ -428,14 +454,15 @@ export function Gantry() {
 /** Bus shelters, billboards on scaffolds, corner chevrons and the evening crowd on the sea wall. */
 export function Street() {
   const a = useAtmosphere();
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), []);
+  const mats = useMemo(() => ({ steel: surface("steel", { bump: 0.6 }), chrome: chrome(), cloth: surface("canvas", { metres: 0.35, bump: 0.7 }) }), []);
   const lit = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), []);
   useEffect(() => void lit.color.setScalar(0.7 + a.lamps * 0.8), [a, lit]);
 
   const shelter = useMemo(() => merge([
     box(7, 0.16, 2.2, 0, 2.75, 0, "#b3202a"), box(7, 0.4, 0.1, 0, 2.75, 1.1, "#b3202a"), box(6.8, 1.5, 0.07, 0, 1.6, -0.95, "#7f97a3"),
-    ...[-3.3, 0, 3.3].map((x) => rod([x, 0, -0.9], [x, 2.75, -0.9], 0.06, 0.06, "#d8d3ce")), box(5.4, 0.1, 0.5, 0, 0.5, -0.5, "#c9c2bb"), box(5, 0.5, 0.08, 0, 0.25, -0.6, "#8d8781"),
+    box(5.4, 0.1, 0.5, 0, 0.5, -0.5, "#c9c2bb"), box(5, 0.5, 0.08, 0, 0.25, -0.6, "#8d8781"),
   ]), []);
+  const rails = useMemo(() => merge([...[-3.3, 0, 3.3].map((x) => rod([x, 0, -0.9], [x, 2.75, -0.9], 0.06, 0.06, "#d8d3ce", 10)), rod([-3.3, 0.95, -0.72], [1.6, 0.95, -0.72], 0.03, 0.03, "#d8d3ce", 8)]), []);
   const shelterLit = useMemo(() => merge([box(1.5, 1.9, 0.1, 2.5, 1.55, -0.88, "#ffd690"), box(6.4, 0.05, 0.14, 0, 2.64, 0.6, "#fff0d0")]), []);
   const shelterText = useMemo(() => boardTexture(1024, 64, (c) => {
     c.fillStyle = "#b3202a";
@@ -488,11 +515,12 @@ export function Street() {
   }, []);
   return (
     <>
-      <Instances geometry={shelter} material={mat} places={shelters} castShadow />
+      <Instances geometry={shelter} material={mats.steel} places={shelters} castShadow />
+      <Instances geometry={rails} material={mats.chrome} places={shelters} castShadow />
       <Instances geometry={shelterLit} material={lit} places={shelters} />
       <Instances geometry={shelterSign} material={signMat} places={shelters} />
       <mesh geometry={chev}><meshBasicMaterial vertexColors color={new THREE.Color().setScalar(1 + a.lamps * 0.7)} side={THREE.DoubleSide} toneMapped={false} /></mesh>
-      <Instances geometry={person} material={mat} places={crowd} castShadow layer={1} />
+      <Instances geometry={person} material={mats.cloth} places={crowd} castShadow layer={1} />
       <Billboards />
     </>
   );
@@ -536,6 +564,7 @@ function Billboards() {
       make(["#5b2ca0", "#e0457b"], "Monsoon Sale", "Everything must dry", "#ffe9c4"),
     ];
   }, []);
+  const steel = useMemo(() => surface("steel"), []);
   const spots = [[300, -36], [700, -36], [1040, -36], [1300, 21], [1600, 22], [2290, 23], [2560, -22], [2960, 23], [3330, 22]] as const;
   const scaffold = useMemo(() => merge([
     ...[-4, 4].map((x) => rod([x, 0, 0], [x, 9, 0], 0.16, 0.16, "#57525a")), box(11.4, 5.2, 0.3, 0, 8.6, 0, "#2c2930"), box(11.4, 0.12, 0.8, 0, 5.9, 0.5, "#57525a"),
@@ -545,7 +574,7 @@ function Billboards() {
     if (clearance(p.x, p.z) < 19) return null;
     return (
       <group key={s} position={[p.x, 0, p.z]} rotation-y={p.heading + Math.PI + Math.sign(lat) * 0.35}>
-        <mesh geometry={scaffold} castShadow><meshStandardMaterial vertexColors roughness={0.7} /></mesh>
+        <mesh geometry={scaffold} castShadow><primitive object={steel} attach="material" /></mesh>
         <mesh position={[0, 8.6, 0.17]}>
           <planeGeometry args={[11, 4.8]} />
           <meshBasicMaterial map={texes[i % texes.length]} color={new THREE.Color().setScalar(0.72 + a.lamps * 0.35)} toneMapped={false} />

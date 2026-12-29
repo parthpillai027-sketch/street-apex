@@ -1,0 +1,249 @@
+Sources of every image and sky file in Aamchi Mumbai: Street Apex
+=================================================================
+
+Everything listed here is CC0 1.0 (public domain dedication): free to use,
+change and share, with no credit required. The credit is given anyway.
+
+  Licence text   https://creativecommons.org/publicdomain/zero/1.0/
+  Poly Haven     https://polyhaven.com/license
+  ambientCG      https://docs.ambientcg.com/license/
+
+Downloaded on 2026-12-29.
+
+What was changed
+  Sky photos are the original 2K files, untouched.
+  Textures are the original 1K JPGs, saved again as WebP to make them smaller.
+  "arm" files hold three greyscale maps in one image: ambient occlusion in red,
+  roughness in green, metalness in blue. Poly Haven supplies them that way.
+  For ambientCG the three separate maps were packed together.
+
+Everything else you see (liveries, signs, shop windows, tyre lettering, carbon
+weave) is drawn by the game's own code, and has no outside source.
+
+
+SKY PHOTOS
+
+web/public/sky/golden.hdr
+  title    Kloppenheim 06 (Pure Sky)
+  author   Greg Zaal, Jarod Guest
+  library  Poly Haven, CC0 1.0
+  page     https://polyhaven.com/a/kloppenheim_06_puresky
+  file     https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloppenheim_06_puresky_2k.hdr
+  sha256   99451201586489ef3288c97bfac2a2ac232a5491c51a1faf0ec8ea39f3ccd533
+
+web/public/sky/dusk.hdr
+  title    Belfast Sunset (Pure Sky)
+  author   Greg Zaal, Dimitrios Savva, Jarod Guest
+  library  Poly Haven, CC0 1.0
+  page     https://polyhaven.com/a/belfast_sunset_puresky
+  file     https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/belfast_sunset_puresky_2k.hdr
+  sha256   273003109ca1cfb798ce6b96e09ac8440f763d0ef0c376bbe77492613540b4a3
+
+web/public/sky/midnight.hdr
+  title    Qwantani Moonrise (Pure Sky)
+  author   Greg Zaal, Jarod Guest
+  library  Poly Haven, CC0 1.0
+  page     https://polyhaven.com/a/qwantani_moonrise_puresky
+  file     https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/qwantani_moonrise_puresky_2k.hdr
+  sha256   810443e6c76c60505e389ce52f29096d6d574251e29c1ae95de1b1972f2998d8
+
+
+SURFACE TEXTURES
+
+--- asphalt: the circuit and the service road
+  title    Asphalt 04
+  author   Jenelle van Heerden, Sergej Majboroda
+  library  Poly Haven, CC0 1.0
+  page     https://polyhaven.com/a/asphalt_04
+
+  web/public/pbr/asphalt/color.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_diff_1k.jpg
+    sha256 f6c78a10f372f5863f1eb23da4f96e6d9b56cf6b9ccfef0a739595422eba0869
+
+  web/public/pbr/asphalt/normal.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_nor_gl_1k.jpg
+    sha256 b4692dcf21db840b3fc01eba0da871f9d3ed02c64818e82595167d503c414417
+
+  web/public/pbr/asphalt/arm.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_arm_1k.jpg
+    sha256 5eb6ca4df7b55d73d50ff40861c9dc17184cf37cafe653d53984ee17de31eca4
+
+--- plaster: building walls, ledges and towers
+  title    Painted Plaster Wall
+  author   Amal Kumar
+  library  Poly Haven, CC0 1.0
+  page     https://polyhaven.com/a/painted_plaster_wall
+
+  web/public/pbr/plaster/color.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg
+    sha256 361dd5d10da139d8293dff42588fd6209d5890057d4e4f03d8579af08c6f73ce
+
+  web/public/pbr/plaster/normal.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg
+    sha256 54fcc69e28f0d7d464624ba5e4133758a545809fa92d29f583ef1fb2d5224114
+
+  web/public/pbr/plaster/arm.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg
+    sha256 d0aadbe70077effc7b881f9d80b7300e1480dd9c62e23b561a4b0a480785636d
+
+--- concrete: crash barriers, sea wall, tetrapods, metro piers, ground
+  title    Brushed Concrete 
+  author   Dario Barresi, Dimitrios Savva
+  library  Poly Haven, CC0 1.0
+  page     https://polyhaven.com/a/brushed_concrete
+
+  web/public/pbr/concrete/color.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brushed_concrete/brushed_concrete_diff_1k.jpg
+    sha256 8cb25b8d609e8695c0483801c06768bd27c24a75b7a9f4c3f4ccf39f23365efa
+
+  web/public/pbr/concrete/normal.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brushed_concrete/brushed_concrete_nor_gl_1k.jpg
+    sha256 0e6c8e72b06c423a60a77260025b1a9131079418f490f77a03896d2dd19dbcd1
+
+  web/public/pbr/concrete/arm.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brushed_concrete/brushed_concrete_arm_1k.jpg
+    sha256 0da13aaf36266696c3bdd9fc18b2460af8e07bcaaed22df053f9f44cb398e311
+
+--- paving: the promenade
+  title    Floor Pavement
+  author   Dario Barresi, Charlotte Baglioni
+  library  Poly Haven, CC0 1.0
+  page     https://polyhaven.com/a/floor_pavement
+
+  web/public/pbr/paving/color.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_pavement/floor_pavement_diff_1k.jpg
+    sha256 284d3b2be1e40dfa15e7e6022c53f468de11c247d211db49804ad1474e435dd1
+
+  web/public/pbr/paving/normal.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_pavement/floor_pavement_nor_gl_1k.jpg
+    sha256 8c294c75b694bbfb09ac8935d67045caac1c9e395f5e6f1c486f1ae8f7911864
+
+  web/public/pbr/paving/arm.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_pavement/floor_pavement_arm_1k.jpg
+    sha256 9db30b60486d4a3de4436e9d688ff1c47333de88152008972f8dd86ac2e5bcbb
+
+--- grass: the median
+  title    Leafy Grass
+  author   Charlotte Baglioni
+  library  Poly Haven, CC0 1.0
+  page     https://polyhaven.com/a/leafy_grass
+
+  web/public/pbr/grass/color.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg
+    sha256 a5ef24a1ba65b30fd18769f757a2acd17d3eb9a4f275613ba7ba93ccb7d306f8
+
+  web/public/pbr/grass/normal.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg
+    sha256 76fcc8c604ad0c28e014633d6ae3a368e8b177749795081e49fc6e4a52c97041
+
+  web/public/pbr/grass/arm.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_arm_1k.jpg
+    sha256 b7fe4d56dfecedc06ef18f0fcce126556de3d8ba9701fd278837de16d97403c8
+
+--- bark: palm trunks
+  title    Palm Tree Bark
+  author   Dimitrios Savva, Rico Cilliers
+  library  Poly Haven, CC0 1.0
+  page     https://polyhaven.com/a/palm_tree_bark
+
+  web/public/pbr/bark/color.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/palm_tree_bark/palm_tree_bark_diff_1k.jpg
+    sha256 3a4d278b3a39adc66f93bf7f08ec0c3fc264c89a94d3dfca82607040b03a2e36
+
+  web/public/pbr/bark/normal.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/palm_tree_bark/palm_tree_bark_nor_gl_1k.jpg
+    sha256 94d687ea39717a021ea7f3877f21c6ec2113d79430dddf03596ad4c98bcd6796
+
+  web/public/pbr/bark/arm.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/palm_tree_bark/palm_tree_bark_arm_1k.jpg
+    sha256 fbb2065bf2aa8e8811a58670b047b6b152dda1cef240ef1def30b293c416de55
+
+--- steel: painted metal: lamp posts, gantry, shelters, taxis, train, car body
+  title    Green Metal Rust
+  author   Rob Tuytel
+  library  Poly Haven, CC0 1.0
+  page     https://polyhaven.com/a/green_metal_rust
+
+  web/public/pbr/steel/color.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/green_metal_rust/green_metal_rust_diff_1k.jpg
+    sha256 2be18b9ff39b9fddb85d87d5116773e1ffa3e510648afb4b94a8bb6b92725dc3
+
+  web/public/pbr/steel/normal.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/green_metal_rust/green_metal_rust_nor_gl_1k.jpg
+    sha256 8e126416a1e1ffded3ee28d7a278102d7484e3021b69ca17f2239a41331da01d
+
+  web/public/pbr/steel/arm.webp
+    from   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/green_metal_rust/green_metal_rust_arm_1k.jpg
+    sha256 fd6995381eb73a43806608d400f65d9ae342c073be0ef347b2e04d43f6477eb1
+
+--- canvas: shop awnings and clothing
+  title    Fabric061
+  author   ambientCG (Lennart Demes)
+  library  ambientCG, CC0 1.0
+  page     https://ambientcg.com/view?id=Fabric061
+
+  web/public/pbr/canvas/color.webp
+    from   https://ambientcg.com/get?file=Fabric061_1K-JPG.zip > Fabric061_1K-JPG_Color.jpg
+    sha256 d45a6cd0df60c6d2a88d931424e9adba7752805be9f17b2d917fd0013f3354a2
+
+  web/public/pbr/canvas/normal.webp
+    from   https://ambientcg.com/get?file=Fabric061_1K-JPG.zip > Fabric061_1K-JPG_NormalGL.jpg
+    sha256 12ee8906c92c093a41b3156891f482454a24809cad9538f15a3128e12f0ac7c9
+
+  web/public/pbr/canvas/arm.webp
+    from   https://ambientcg.com/get?file=Fabric061_1K-JPG.zip > Fabric061_1K-JPG_AmbientOcclusion.jpg, Fabric061_1K-JPG_Roughness.jpg, none in the set: Metalness filled with a constant
+    sha256 b98c602beff04e3d21252f6fc3b6bdfc24c14827738becc44ff3054fa53dad39
+
+--- rubber: tyres and traffic cones
+  title    Rubber004
+  author   ambientCG (Lennart Demes)
+  library  ambientCG, CC0 1.0
+  page     https://ambientcg.com/view?id=Rubber004
+
+  web/public/pbr/rubber/color.webp
+    from   https://ambientcg.com/get?file=Rubber004_1K-JPG.zip > Rubber004_1K-JPG_Color.jpg
+    sha256 a16149cbf712a7aeb93c914c8817550ccb3c78aef21d043ab15d79624e90aa8c
+
+  web/public/pbr/rubber/normal.webp
+    from   https://ambientcg.com/get?file=Rubber004_1K-JPG.zip > Rubber004_1K-JPG_NormalGL.jpg
+    sha256 9ab6f2ca2d0632a5f7d144ea640d8fd8f724968dd08ce935ebeab420228553db
+
+  web/public/pbr/rubber/arm.webp
+    from   https://ambientcg.com/get?file=Rubber004_1K-JPG.zip > none in the set: AmbientOcclusion filled with a constant, Rubber004_1K-JPG_Roughness.jpg, none in the set: Metalness filled with a constant
+    sha256 8bb48fa42dd55f780d73b9b40ae22435fac2f80414452079f0b55df5db880c87
+
+--- chrome: taxi bumpers, trim and hubcaps, shelter rails
+  title    Metal012
+  author   ambientCG (Lennart Demes)
+  library  ambientCG, CC0 1.0
+  page     https://ambientcg.com/view?id=Metal012
+
+  web/public/pbr/chrome/color.webp
+    from   https://ambientcg.com/get?file=Metal012_1K-JPG.zip > Metal012_1K-JPG_Color.jpg
+    sha256 34a9f0e881eb952c02028ef3a333aec5aff50c1e849ac63296c9b50d0ddfc068
+
+  web/public/pbr/chrome/normal.webp
+    from   https://ambientcg.com/get?file=Metal012_1K-JPG.zip > Metal012_1K-JPG_NormalGL.jpg
+    sha256 e7a2bdf72cc49be303e5ef6ef9416ad4113089e92edfe2d8ef9e8b4c348315c8
+
+  web/public/pbr/chrome/arm.webp
+    from   https://ambientcg.com/get?file=Metal012_1K-JPG.zip > none in the set: AmbientOcclusion filled with a constant, Metal012_1K-JPG_Roughness.jpg, Metal012_1K-JPG_Metalness.jpg
+    sha256 072bddfe55d2b6ca2a59415c2fe04219cf7399eb118f6f6cfd988bed610dc77f
+
+--- brushed: exhaust, gearbox and other bare metal on the cars
+  title    Metal009
+  author   ambientCG (Lennart Demes)
+  library  ambientCG, CC0 1.0
+  page     https://ambientcg.com/view?id=Metal009
+
+  web/public/pbr/brushed/color.webp
+    from   https://ambientcg.com/get?file=Metal009_1K-JPG.zip > Metal009_1K-JPG_Color.jpg
+    sha256 807a8967aff544e68fe91cd6fecd5cf39df4ab577a5a7bc0d5a9884b86e9a793
+
+  web/public/pbr/brushed/normal.webp
+    from   https://ambientcg.com/get?file=Metal009_1K-JPG.zip > Metal009_1K-JPG_NormalGL.jpg
+    sha256 dbd9a0c5472ccb88384aa7659a23789fc357f6fcc40db58bb4f66c4a19496ef8
+
+  web/public/pbr/brushed/arm.webp
+    from   https://ambientcg.com/get?file=Metal009_1K-JPG.zip > none in the set: AmbientOcclusion filled with a constant, Metal009_1K-JPG_Roughness.jpg, Metal009_1K-JPG_Metalness.jpg
+    sha256 b29394d4b68c89a5e14e862b410595bb3cb4f5f6fcce4c77abb8692f4874b58b

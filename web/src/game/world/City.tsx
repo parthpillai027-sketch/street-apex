@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { TRACK_LENGTH, trackPoint } from "@apex/shared";
 import { useAtmosphere } from "../atmosphere";
 import { Instances } from "../Instances";
+import { surface, withSurface } from "../pbr";
 import { box, canvasTexture, merge, rng, rod, tinted, type Place } from "../geo";
 import { COAST, buildLots } from "./layout";
 
@@ -48,6 +49,17 @@ function facadeTextures() {
       }
     });
   });
+  // White where there is glass: smooth and sky-reflecting, while the wall around it stays plaster
+  const glass = canvasTexture(size, size, (c) => {
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, size, size);
+    each((x, y, m) => {
+      c.fillStyle = "#fff";
+      for (const [gx, gw] of [[10, 21], [33, 21]] as const) c.fillRect(x + gx, y + 14, gw, 16), c.fillRect(x + gx, y + 32, gw, 18);
+      c.fillStyle = "#000";
+      if (m.ac) c.fillRect(x + 36, y + 42, 16, 10);
+    });
+  }, false);
   const glow = canvasTexture(size, size, (c) => {
     c.fillStyle = "#000";
     c.fillRect(0, 0, size, size);
@@ -62,7 +74,7 @@ function facadeTextures() {
       c.fillRect(x + 33, y + 14, 21, 36);
     });
   });
-  return { map: wrap(map), glow: wrap(glow) };
+  return { map: wrap(map), glow: wrap(glow), glass: wrap(glass) };
 }
 
 /** Lit shop window: mullions, shelves, stock and someone behind the counter. */
@@ -199,12 +211,13 @@ function buildKind(k: Kind, seed: number) {
   // Shopfronts: lit glass under the canopy, striped awnings
   const r = rng(seed + 40);
   const glass: THREE.BufferGeometry[] = [];
+  const awnings: THREE.BufferGeometry[] = [];
   const awn = ["#c4362f", "#1f7a6b", "#f0b51c", "#31507e", "#d96a2b"];
   for (let x = -k.w / 2 + Math.max(k.radius, 1) + 2; x < k.w / 2 - Math.max(k.radius, 1) - 1; x += 4.6) {
     if (r() < 0.8) glass.push(box(3.5, 2.5, 0.1, x, 1.75, k.d / 2 - 0.42, ["#ffd59a", "#ffe9c6", "#9be8ff", "#ffb0d0"][Math.floor(r() * 4)]!));
-    trim.push(box(3.9, 0.1, 1.7, x, 3.15, k.d / 2 + 0.5, awn[Math.floor(r() * awn.length)]!, 0, 0.32));
+    awnings.push(box(3.9, 0.06, 1.7, x, 3.15, k.d / 2 + 0.5, awn[Math.floor(r() * awn.length)]!, 0, 0.32));
   }
-  return { facade: merge(facade), trim: merge(trim), glass: glass.length ? merge(glass) : null };
+  return { facade: merge(facade), trim: merge(trim), glass: glass.length ? merge(glass) : null, awnings: merge(awnings) };
 }
 
 export function City() {
@@ -214,8 +227,25 @@ export function City() {
   const mats = useMemo(() => {
     const t = facadeTextures();
     return {
-      facade: new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.glow, emissive: "#ffffff", roughness: 0.8, envMapIntensity: 0.6 }),
-      trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.6 }),
+      facade: withSurface(new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.glow, emissive: "#ffffff" }), "plaster", {
+        key: "facade",
+        fragment: {
+          uniforms: { uGlass: { value: t.glass } },
+          head: "uniform sampler2D uGlass;",
+          colour: "float glass=texture2D(uGlass,vMapUv).r; diffuseColor.rgb=mix(diffuseColor.rgb,sampledDiffuseColor.rgb*.45,glass); pbrBump*=1.-glass; pbrA.r=mix(pbrA.r,1.,glass);",
+          rough: "roughnessFactor=mix(roughnessFactor,.08,glass); metalnessFactor=glass*.35;",
+        },
+      }),
+      trim: surface("plaster"),
+      // Sun-bleached patches and grime come from the same maps read at a much larger scale
+      canvas: surface("canvas", {
+        key: "awning", bump: 1.4,
+        fragment: { colour: `vec3 c0=pbrC,n0=pbrN,a0=pbrA; vec2 gx=pbrGx,gy=pbrGy;
+          pbrFetch(vPbrP,vPbrO,.37); float wear=smoothstep(.77,.9,pbrA.g);
+          pbrC=c0; pbrN=n0; pbrA=a0; pbrGx=gx; pbrGy=gy;
+          float grey=dot(diffuseColor.rgb,vec3(.3,.5,.2));
+          diffuseColor.rgb=mix(diffuseColor.rgb*.62,mix(diffuseColor.rgb,vec3(grey*1.3+.08),.5),wear);` },
+      }, { side: THREE.DoubleSide }),
       glass: new THREE.MeshBasicMaterial({ map: shopTexture(), vertexColors: true, toneMapped: false }),
     };
   }, []);
@@ -234,6 +264,7 @@ export function City() {
           <group key={i}>
             <Instances geometry={k.facade} material={mats.facade} places={places} castShadow receiveShadow />
             <Instances geometry={k.trim} material={mats.trim} places={places} castShadow receiveShadow />
+            <Instances geometry={k.awnings} material={mats.canvas} places={places.map((p) => ({ ...p, color: undefined }))} castShadow receiveShadow />
             {k.glass && <Instances geometry={k.glass} material={mats.glass} places={places.map((p) => ({ ...p, color: undefined }))} />}
           </group>
         );
@@ -286,7 +317,7 @@ function Skyline({ facade }: { facade: THREE.Material }) {
     for (const x of [-180, 180]) p.push(x, 153, 0);
     return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
   }, []);
-  const haze = useMemo(() => new THREE.Color(a.mid).lerp(new THREE.Color(a.horizon), 0.45).multiplyScalar(0.62), [a]);
+  const haze = useMemo(() => new THREE.Color(a.haze), [a]);
   return (
     <>
       <Instances geometry={tower} material={facade} places={towers} />
@@ -341,23 +372,6 @@ export function Land() {
     };
     return { promenade: make(13.6, 22.4, 0.16), median: make(-20.5, -13.6, 0.2), service: make(-32, -20.5, 0.02) };
   }, []);
-  const paving = useMemo(() => {
-    const t = canvasTexture(128, 128, (c) => {
-      c.fillStyle = "#b8a99b";
-      c.fillRect(0, 0, 128, 128);
-      const r = rng(5);
-      // Fan-shaped cobbles, near enough
-      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-        const v = 150 + r() * 46;
-        c.fillStyle = `rgb(${v + 14},${v - 2},${v - 14})`;
-        c.beginPath();
-        c.arc(x * 16 + (y % 2) * 8, y * 16 + 8, 7.2, 0, 7);
-        c.fill();
-      }
-    });
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    return t;
-  }, []);
   const seawall = useMemo(() => {
     const parts: THREE.BufferGeometry[] = [];
     for (let s = -70; s < COAST.to + 110; s += 4) {
@@ -379,23 +393,24 @@ export function Land() {
     }
     return out;
   }, []);
-  const rock = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), []);
+  const mats = useMemo(() => {
+    const flat = { vertexColors: false, side: THREE.DoubleSide };
+    return {
+      concrete: surface("concrete"),
+      land: surface("concrete", { metres: 9 }, { ...flat, color: "#4a4548" }),
+      paving: surface("paving", { tint: 0.35 }, { ...flat, color: "#a8998b" }),
+      grass: surface("grass", { tint: 0.3 }, { ...flat, color: "#34502f" }),
+      service: surface("asphalt", {}, { ...flat, color: "#34333a" }),
+    };
+  }, []);
   return (
     <>
-      <mesh geometry={land} position-y={-0.06} receiveShadow layers={1}>
-        <meshStandardMaterial color="#3d383c" roughness={0.95} />
-      </mesh>
-      <mesh geometry={ribbon.promenade} receiveShadow layers={1}>
-        <meshStandardMaterial map={paving} roughness={0.6} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={ribbon.median} receiveShadow layers={1}>
-        <meshStandardMaterial color="#34502f" roughness={1} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={ribbon.service} receiveShadow layers={1}>
-        <meshStandardMaterial color="#26252b" roughness={0.45} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={seawall} material={rock} />
-      <Instances geometry={tetra} material={rock} places={tetras} layer={1} />
+      <mesh geometry={land} material={mats.land} renderOrder={1} position-y={-0.06} receiveShadow layers={1} />
+      <mesh geometry={ribbon.promenade} material={mats.paving} receiveShadow layers={1} />
+      <mesh geometry={ribbon.median} material={mats.grass} receiveShadow layers={1} />
+      <mesh geometry={ribbon.service} material={mats.service} receiveShadow layers={1} />
+      <mesh geometry={seawall} material={mats.concrete} />
+      <Instances geometry={tetra} material={mats.concrete} places={tetras} layer={1} />
     </>
   );
 }

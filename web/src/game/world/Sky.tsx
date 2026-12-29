@@ -6,9 +6,12 @@ import * as THREE from "three";
 import { ATMOSPHERES, U, applyAtmosphere, sunDirection, useAtmosphere } from "../atmosphere";
 import { useGame } from "../store";
 import { rt } from "../runtime";
-import { NOISE, SKY } from "./glsl";
+import { lite } from "../pbr";
+import { useSky } from "../sky";
+import { SKY } from "./glsl";
 
-const skyMaterial = (withSun: boolean) =>
+/** The dome shows the photo as shot; the copy baked for reflections caps the sun, which the directional light already covers. */
+const skyMaterial = (cap: number) =>
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -16,21 +19,9 @@ const skyMaterial = (withSun: boolean) =>
     fog: false,
     uniforms: U,
     vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }`,
-    fragmentShader: `${NOISE}${SKY} uniform float uTime,uStars; varying vec3 vD;
+    fragmentShader: `${SKY} varying vec3 vD;
     void main(){
-      vec3 d=normalize(vD); vec3 c=skyColor(d);
-      float s=max(dot(d,normalize(uSunDir)),0.);
-      ${withSun ? "c+=uSun*smoothstep(.99955,.99975,s)*6.;" : ""}
-      if(d.y>0.01){
-        vec2 uv=d.xz/(d.y+.16);
-        float band=fbm(uv*vec2(.9,2.6)+vec2(uTime*.004,0.));
-        float cl=smoothstep(.46,.8,band)*smoothstep(.015,.16,d.y)*(1.-smoothstep(.5,.95,d.y));
-        vec3 lit=mix(uMid*.62,uSun*1.05,pow(s,3.)*.8+.22);
-        c=mix(c,lit,cl*.62);
-        vec2 g=floor(d.xz/(d.y+.4)*190.); float st=hash21(g);
-        c+=vec3(.9,.93,1.)*step(.9965,st)*uStars*(.5+.5*sin(uTime*2.+st*900.))*smoothstep(.08,.35,d.y)*(1.-cl);
-      }
-      gl_FragColor=vec4(c,1.);
+      gl_FragColor=vec4(min(skyColor(vD,0.),vec3(${cap.toFixed(1)})),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -40,10 +31,11 @@ export function Sky() {
   const a = useAtmosphere();
   const tod = useGame((s) => s.timeOfDay);
   const quality = useGame((s) => s.quality);
+  const shown = useSky(tod);
   const scene = useThree((s) => s.scene);
   const gl = useThree((s) => s.gl);
-  const dome = useMemo(() => skyMaterial(true), []);
-  const envDome = useMemo(() => skyMaterial(false), []);
+  const dome = useMemo(() => skyMaterial(60), []);
+  const envDome = useMemo(() => skyMaterial(12), []);
   const light = useRef<THREE.DirectionalLight>(null);
   const dir = useMemo(() => sunDirection(a), [a]);
 
@@ -56,6 +48,7 @@ export function Sky() {
   }, [a, scene, gl]);
 
   useFrame((_, dt) => {
+    lite.value = quality === "low" ? 1 : 0;
     U.uTime.value += dt;
     const l = light.current;
     if (l) {
@@ -87,7 +80,7 @@ export function Sky() {
       >
         <orthographicCamera attach="shadow-camera" args={[-52, 52, 52, -52, 10, 320]} />
       </directionalLight>
-      <Environment key={tod} frames={1} resolution={128} near={0.1} far={60}>
+      {shown && <Environment key={shown} frames={1} resolution={256} near={0.1} far={60}>
         <mesh material={envDome}>
           <sphereGeometry args={[30, 32, 20]} />
         </mesh>
@@ -108,7 +101,7 @@ export function Sky() {
             <meshBasicMaterial color={new THREE.Color(c).multiplyScalar(2.6 * a.lamps)} side={THREE.DoubleSide} />
           </mesh>
         ))}
-      </Environment>
+      </Environment>}
     </>
   );
 }

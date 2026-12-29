@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { U } from "../atmosphere";
 import { NOISE, SKY } from "./glsl";
 
-/** Arabian Sea: analytic swell normals, sky reflection by fresnel, a glitter path towards the sun. */
+/** Arabian Sea: analytic swell normals, reflections of the sky photo by fresnel, a glitter path towards the sun. */
 export function Sea() {
   const mat = useMemo(() => new THREE.ShaderMaterial({
     uniforms: U,
@@ -20,7 +20,7 @@ export function Sea() {
       vec3 n=normalize(vec3((h-swell(vW.xz+vec2(e,0.)))*amp/e*.42,1.,(h-swell(vW.xz+vec2(0.,e)))*amp/e*.42));
       float f=pow(1.-max(dot(n,v),0.),4.)*.9+.05;
       vec3 r=reflect(-v,n); r.y=abs(r.y);
-      vec3 sky=skyColor(normalize(r));
+      vec3 sky=skyColor(normalize(r),clamp(1.5+dist*.004,1.5,4.));
       vec3 deep=mix(uSeaDeep,uSeaShallow,smoothstep(.6,1.9,h)*.5);
       vec3 c=mix(deep,sky,f);
       vec3 sd=normalize(vec3(uSunDir.x,max(uSunDir.y,.06),uSunDir.z));

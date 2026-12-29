@@ -2,7 +2,7 @@
 
 Open-wheel street racing on Marine Drive, in the browser. Solo time trials against your own ghost, and three-lap races for up to four drivers over Socket.io.
 
-Everything you see and hear is generated in code: no model files, no textures, no audio files.
+Models, liveries, signs and sound are generated in code. The skies are real HDR photos and the surfaces are photographed materials, all CC0; `sources.txt` lists where every file came from.
 
 ## Run it
 
@@ -38,7 +38,7 @@ Open <http://localhost:3000>. `dev` starts both processes: Next.js on port 3000 
 | `npm test` | Physics, lap timing, netcode, race rules, live sockets |
 | `npm run typecheck` | TypeScript across all packages |
 
-With `npm run dev` running, <http://localhost:3000/studio?view=rear> shows one car under plain light. Drag to orbit; `view` also takes `rearlow`, `quarter`, `side`, `front` and `top`, and `car` takes `malabar`, `bandra`, `colaba` or `worli`.
+With `npm run dev` running, <http://localhost:3000/studio?view=rear> shows one car under the real skies; add `&sky=golden`, `dusk` or `midnight`. Drag to orbit; `view` also takes `rearlow`, `quarter`, `side`, `front` and `top`, and `car` takes `malabar`, `bandra`, `colaba` or `worli`.
 
 ### Production
 

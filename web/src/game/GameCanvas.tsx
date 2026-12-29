@@ -107,16 +107,27 @@ function teleport(r: typeof rt, s: number, lateral: number, speed: number) {
 function Watchdog() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
   const n = useRef(0);
   const slow = useRef(0);
+  const busy = useRef(true);
+  useEffect(() => {
+    const m = THREE.DefaultLoadingManager;
+    m.onStart = () => void (busy.current = true);
+    m.onLoad = () => void (busy.current = false);
+  }, []);
   useEffect(() => {
     // Handles for the browser smoke tests and for poking at the game from the console.
-    if (process.env.NODE_ENV !== "production") Object.assign(window, { __apex: { rt, game: useGame, gl, scene }, __place: teleport, __autopilot: autopilot });
-  }, [gl, scene]);
+    if (process.env.NODE_ENV !== "production") Object.assign(window, { __apex: { rt, game: useGame, gl, scene, camera }, __place: teleport, __autopilot: autopilot });
+  }, [gl, scene, camera]);
   useFrame((_, dt) => {
     n.current++;
     const g = useGame.getState();
-    if (n.current === 3) g.set({ ready: true });
+    // Hold the loading screen until the sky and surfaces are in; a missing file still counts as finished.
+    if (!g.ready) {
+      if (!busy.current && scene.environment) g.set({ ready: true });
+      else if (n.current > 2) n.current = 2;
+    }
     if (!g.autoQuality || n.current < 60 || document.hidden || dt > 0.5) return;
     slow.current = rt.fps < 45 ? slow.current + dt : Math.max(0, slow.current - dt * 2);
     if (slow.current > 2.5) {

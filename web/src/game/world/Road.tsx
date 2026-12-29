@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { TRACK, TRACK_LENGTH, WALL_AT, trackPoint } from "@apex/shared";
 import { U } from "../atmosphere";
 import { useGame } from "../store";
+import { PBR_GLSL, lite, surface, surfaceMaps } from "../pbr";
 import { NOISE } from "./glsl";
 import { sweep } from "../geo";
 
@@ -54,13 +55,13 @@ const R = {
 function roadMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6, metalness: 0, envMapIntensity: 0.14 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, R, { uTime: U.uTime, uLamps: U.uLamps });
+    Object.assign(sh.uniforms, R, surfaceMaps("asphalt"), { uTime: U.uTime, uLamps: U.uLamps });
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec3 aRoad; varying vec3 vRoad; varying vec3 vWp; uniform mat4 uReflectMatrix; varying vec4 vRefl;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRoad=aRoad; vWp=(modelMatrix*vec4(position,1.)).xyz; vRefl=uReflectMatrix*vec4(vWp,1.);");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
-      ${NOISE}
+      ${NOISE}${PBR_GLSL}
       varying vec3 vRoad; varying vec3 vWp; varying vec4 vRefl;
       uniform sampler2D uReflect; uniform float uReflectOn,uTime,uLen,uLamps;
       float wet; float paintMask;
@@ -71,9 +72,19 @@ function roadMaterial() {
       {
         float lat=vRoad.x, s=vRoad.y; float al=abs(lat);
         float near=1.-smoothstep(20.,90.,distance(cameraPosition,vWp));
-        float grain=mix(.5,vnoise(vWp.xz*9.)*.6+vnoise(vWp.xz*31.)*.4,near);
+        // Two offset layers of the photo, traded by slow noise, so the repeat never shows
+        vec3 c2=vec3(0.),n2=vec3(0.),a2=vec3(0.); float lay=0.;
+        if(uPbrLite<.5){
+          pbrFetch(vWp.zyx*vec3(1.,1.,-1.)+vec3(41.3,0.,17.9),vec3(0.,1.,0.),.147);
+          c2=pbrC; n2=pbrN; a2=pbrA;
+          lay=smoothstep(.35,.65,fbm(vWp.xz*.13+3.));
+        }
+        pbrFetch(vWp,vec3(0.,1.,0.),.31);
+        pbrC=mix(pbrC,c2,lay); pbrA=mix(pbrA,a2,lay); pbrN=mix(pbrN,vec3(n2.y,-n2.x,n2.z),lay);
+        vec3 stone=pbrC/uPbrMean;
+        float grain=clamp(dot(stone,vec3(.333))*.5,0.,1.);
         float patchy=fbm(vWp.xz*.09);
-        vec3 c=mix(vec3(.040,.040,.044),vec3(.150,.144,.146),grain*.8+patchy*.45-.1);
+        vec3 c=mix(vec3(.052,.052,.056),vec3(.112,.108,.109),patchy)*stone;
         // Rubbered-in racing groove and the odd repaired trench
         c*=1.-.34*exp(-pow(abs(al-3.6)/1.5,2.));
         float seam=line(mod(s,57.),28.,.07)*step(.45,hash21(vec2(floor(s/57.),3.)));
@@ -110,15 +121,11 @@ function roadMaterial() {
         }
         diffuseColor.rgb=c;
       }`)
-      .replace("#include <roughnessmap_fragment>", `float roughnessFactor=mix(mix(.62,.46,vnoise(vWp.xz*1.7)),.07,wet);
+      .replace("#include <roughnessmap_fragment>", `float roughnessFactor=mix(pbrA.g*mix(.95,.72,vnoise(vWp.xz*1.7)),.07,wet);
         roughnessFactor=mix(roughnessFactor,.55,paintMask*.6*(1.-wet));`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-      {
-        float near=1.-smoothstep(4.,22.,distance(cameraPosition,vWp));
-        vec2 q=vWp.xz*26.; float e=.35; float h=vnoise(q);
-        vec3 nw=normalize(vec3((h-vnoise(q+vec2(e,0.)))*.11*near*(1.-wet),1.,(h-vnoise(q+vec2(0.,e)))*.11*near*(1.-wet)));
-        normal=normalize((viewMatrix*vec4(nw,0.)).xyz);
-      }`)
+      normal=pbrBend(-vViewPosition,normal,(1.-wet)*(1.-paintMask*.5));`)
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=pbrA.r;")
       .replace("#include <opaque_fragment>", `
       if(uReflectOn>.5){
         vec2 uv=vRefl.xy/vRefl.w;
@@ -177,11 +184,14 @@ function useReflection(enabled: boolean) {
     const prev = gl.getRenderTarget();
     gl.shadowMap.autoUpdate = false;
     gl.toneMapping = THREE.NoToneMapping;
+    const detail = lite.value;
+    lite.value = 1;
     gl.setRenderTarget(target);
     gl.clear();
     gl.render(scene, cam);
     gl.setRenderTarget(prev);
     gl.toneMapping = tone;
+    lite.value = detail;
     gl.shadowMap.autoUpdate = shadows;
   });
 }
@@ -206,6 +216,7 @@ export function Road() {
     const strip = (side: number): [number, number][] => [[side * (WALL_AT + 0.24), 0.9], [side * (WALL_AT + 0.25), 0.965]];
     return [sweep(strip(1), 0, TRACK_LENGTH, 4, undefined, false), sweep(strip(-1), 0, TRACK_LENGTH, 4, undefined, true)];
   }, []);
+  const wall = useMemo(() => surface("concrete", { bump: 0.8 }, { side: THREE.DoubleSide }), []);
   const lamps = useLampPower();
 
   return (
@@ -213,9 +224,7 @@ export function Road() {
       {/* Layer 1: the mirror camera only sees layer 0, so the road never reflects itself. */}
       <mesh geometry={geo} material={mat} receiveShadow layers={1} />
       {walls.map((g, i) => (
-        <mesh key={i} geometry={g} receiveShadow castShadow>
-          <meshStandardMaterial vertexColors roughness={0.7} side={THREE.DoubleSide} />
-        </mesh>
+        <mesh key={i} geometry={g} material={wall} receiveShadow castShadow />
       ))}
       {strips.map((g, i) => (
         <mesh key={i} geometry={g}>
