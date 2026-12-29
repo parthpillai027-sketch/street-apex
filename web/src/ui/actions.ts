@@ -1,5 +1,6 @@
 import type { CarId } from "@apex/shared";
 import { api } from "@/lib/api";
+import { SOLO_SITE } from "@/lib/site";
 import type { Profile } from "@/lib/api-types";
 import { audio } from "@/game/audio";
 import { clearInput } from "@/game/input";
@@ -18,7 +19,7 @@ let afterAuth: (() => void) | null = null;
 /** Run now if there is a driver, otherwise ask for a name first. */
 export function withProfile(fn: () => void) {
   const g = useGame.getState();
-  if (g.profile) return fn();
+  if (SOLO_SITE || g.profile) return fn();
   afterAuth = fn;
   g.set({ authOpen: true });
 }

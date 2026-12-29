@@ -17,6 +17,7 @@
     "dev:web": "npm run dev -w web",
     "dev:server": "npm run dev -w server",
     "build": "prisma generate && npm run build -w web",
+    "build:solo": "prisma generate && node scripts/build-solo.mjs",
     "start": "npm run start -w server",
     "typecheck": "tsc -p shared && tsc -p server && npm run typecheck -w web",
     "test": "tsx --test shared/test/*.test.ts server/test/*.test.ts",

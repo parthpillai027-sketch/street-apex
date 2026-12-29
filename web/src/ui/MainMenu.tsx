@@ -2,6 +2,7 @@
 import { Flag, Trophy, Users, Wrench } from "lucide-react";
 import { CARS, TRACK_NAME } from "@apex/shared";
 import { useGame } from "@/game/store";
+import { SOLO_SITE } from "@/lib/site";
 import { go, playSolo, withProfile } from "./actions";
 import { DifficultyPicker, Swatch } from "./primitives";
 
@@ -23,16 +24,20 @@ export function MainMenu() {
           <Flag size={20} /> PLAY SOLO
         </button>
         <DifficultyPicker />
-        <button className="btn btn-glass rise w-full !justify-start !text-lg backdrop-blur-md" style={{ animationDelay: "110ms" }} onClick={() => withProfile(() => go("multiplayer"))}>
-          <Users size={20} /> MULTIPLAYER
-        </button>
-        <div className="grid grid-cols-2 gap-2.5">
+        {!SOLO_SITE && (
+          <button className="btn btn-glass rise w-full !justify-start !text-lg backdrop-blur-md" style={{ animationDelay: "110ms" }} onClick={() => withProfile(() => go("multiplayer"))}>
+            <Users size={20} /> MULTIPLAYER
+          </button>
+        )}
+        <div className={`grid gap-2.5 ${SOLO_SITE ? "" : "grid-cols-2"}`}>
           <button className="btn btn-glass rise !justify-start backdrop-blur-md" style={{ animationDelay: "160ms" }} onClick={() => go("garage")}>
             <Wrench size={18} /> GARAGE
           </button>
-          <button className="btn btn-glass rise !justify-start !px-4 backdrop-blur-md" style={{ animationDelay: "210ms" }} onClick={() => go("leaderboard")}>
-            <Trophy size={18} /> LEADERBOARD
-          </button>
+          {!SOLO_SITE && (
+            <button className="btn btn-glass rise !justify-start !px-4 backdrop-blur-md" style={{ animationDelay: "210ms" }} onClick={() => go("leaderboard")}>
+              <Trophy size={18} /> LEADERBOARD
+            </button>
+          )}
         </div>
         <p className="rise flex items-center gap-2 pt-2 text-sm font-medium text-bone/85 drop-shadow-[0_1px_6px_rgba(20,8,24,.9)]" style={{ animationDelay: "260ms" }}>
           <Swatch carId={carId} livery={livery} /> {CARS[carId].name} at {TRACK_NAME}

@@ -2,6 +2,7 @@
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import { api } from "@/lib/api";
+import { SOLO_SITE } from "@/lib/site";
 import type { Profile } from "@/lib/api-types";
 import { audio } from "@/game/audio";
 import { bindKeyboard, clearInput } from "@/game/input";
@@ -33,6 +34,7 @@ export function GameApp() {
   useEffect(() => clearInput(), [paused, screen]);
 
   useEffect(() => {
+    if (SOLO_SITE) return;
     // Shared invite links (?room=K7PX) go straight to the lobby once we know who is driving.
     const invite = () => {
       const code = new URLSearchParams(location.search).get("room")?.toUpperCase();

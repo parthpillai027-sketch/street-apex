@@ -1,5 +1,6 @@
 import { CARS, FLAG_BRAKE, FLAG_DRIFT, FLAG_NITRO, PLAYER_SLOT, RACE_LAPS, RemoteBuffer, createRivals, finishTime, gradeFor, wrapAngle, type Difficulty, type LapEvent } from "@apex/shared";
 import { api } from "@/lib/api";
+import { SOLO_SITE } from "@/lib/site";
 import type { LapSaved, Profile } from "@/lib/api-types";
 import { audio } from "./audio";
 import { loadBest, placeOnGrid, rt, saveBest } from "./runtime";
@@ -100,6 +101,7 @@ function finishLap(e: Extract<LapEvent, { type: "lap" }>) {
     rt.best = { lapMs: e.time.lapMs, sectors: e.time.sectors };
     saveBest(rt.best);
   }
+  if (SOLO_SITE) return;
   void api<LapSaved>("/api/laps", { method: "POST", body: { carId, lapMs: e.time.lapMs, sectors: e.time.sectors } }).then(
     (r) => {
       if (r.personalBest) toast(`Personal best. You are P${r.rank} on the leaderboard.`, "good");

@@ -1,7 +1,8 @@
 "use client";
 import { create } from "zustand";
-import { DIFFICULTIES, TIMES_OF_DAY, type CarId, type Difficulty, type Grade, type LapTime, type RoomPlayer, type RoomSnapshot, type TimeOfDay } from "@apex/shared";
+import { CARS, DIFFICULTIES, TIMES_OF_DAY, isCarId, type CarId, type Difficulty, type Grade, type LapTime, type RoomPlayer, type RoomSnapshot, type TimeOfDay } from "@apex/shared";
 import type { Profile } from "@/lib/api-types";
+import { SOLO_SITE } from "@/lib/site";
 
 export type Screen = "menu" | "garage" | "leaderboard" | "multiplayer" | "solo" | "race" | "podium";
 export type Quality = "low" | "medium" | "high";
@@ -107,6 +108,8 @@ export function loadPrefs() {
       camera: p.view ?? s.camera,
       difficulty: DIFFICULTIES.find((d) => d === p.difficulty) ?? s.difficulty,
       muted: p.muted ?? s.muted,
+      // The full game keeps these in the driver's profile
+      ...(SOLO_SITE && isCarId(p.carId) ? { carId: p.carId, livery: CARS[p.carId].liveries[p.livery ?? 0] ? (p.livery ?? 0) : 0 } : {}),
       ...(p.autoQuality === false && p.quality ? { quality: p.quality, autoQuality: false } : {}),
     });
   } catch {
@@ -114,10 +117,10 @@ export function loadPrefs() {
   }
   return useGame.subscribe((s, prev) => {
     // The room owner's time of day is not this player's preference.
-    if (s.room || (s.timeOfDay === prev.timeOfDay && s.camera === prev.camera && s.difficulty === prev.difficulty && s.muted === prev.muted && s.quality === prev.quality && s.autoQuality === prev.autoQuality)) return;
-    const { timeOfDay, camera: view, difficulty, muted, quality, autoQuality } = s;
+    if (s.room || (s.timeOfDay === prev.timeOfDay && s.camera === prev.camera && s.difficulty === prev.difficulty && s.muted === prev.muted && s.quality === prev.quality && s.autoQuality === prev.autoQuality && s.carId === prev.carId && s.livery === prev.livery)) return;
+    const { timeOfDay, camera: view, difficulty, muted, quality, autoQuality, carId, livery } = s;
     try {
-      localStorage.setItem(PREFS, JSON.stringify({ timeOfDay, view, difficulty, muted, quality, autoQuality }));
+      localStorage.setItem(PREFS, JSON.stringify({ timeOfDay, view, difficulty, muted, quality, autoQuality, carId, livery }));
     } catch {}
   });
 }

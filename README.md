@@ -67,7 +67,16 @@ npm start
 
 This serves the website and the race server together on port 3000, or on `PORT` if it is set.
 
-## Put it online with Render
+## Put the solo game online for free with Vercel
+
+The solo game needs no server. `vercel.json` builds it as plain files, with settings and records kept in each player's browser. It has no names, leaderboards or multiplayer.
+
+1. Sign in at [vercel.com](https://vercel.com) with GitHub, choose **Add New > Project** and import this repository.
+2. Leave the root directory as the top of the repository, change nothing else, and deploy.
+
+To build it yourself, run `npm run build:solo`; the site is in `web/out` and works on any static host. Run `npm run build` again before `npm start`.
+
+## Put the full game online with Render
 
 `render.yaml` describes everything: one web service built from the `Dockerfile`, a random `JWT_SECRET`, and a 1 GB disk for the SQLite file. No API keys, and no separate database. The disk needs a paid instance.
 
@@ -78,7 +87,7 @@ This serves the website and the race server together on port 3000, or on `PORT` 
 
 Later pushes to `main` deploy by themselves. A deploy takes the game down briefly and ends any race in progress. Keep it at one instance.
 
-Any other host that runs a Dockerfile works too: set `JWT_SECRET` (32 or more random characters), and point `DATABASE_URL` at a file on a permanent disk, such as `file:/data/street-apex.db`. On Railway, attaching a volume is enough and `DATABASE_URL` can stay unset. Serverless hosts such as Vercel cannot run the race server.
+Any other host that runs a Dockerfile works too: set `JWT_SECRET` (32 or more random characters), and point `DATABASE_URL` at a file on a permanent disk, such as `file:/data/street-apex.db`. On Railway, attaching a volume is enough and `DATABASE_URL` can stay unset. Vercel cannot run the race server, so it only gets the solo game.
 
 ## Controls
 
