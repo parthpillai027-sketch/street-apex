@@ -9,7 +9,7 @@
     "web"
   ],
   "engines": {
-    "node": ">=20.12"
+    "node": ">=20.12 <23"
   },
   "scripts": {
     "setup": "node scripts/setup-env.mjs && prisma generate && prisma migrate deploy && prisma db seed",

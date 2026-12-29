@@ -20,7 +20,7 @@ Models, liveries, signs and sound are generated in code. The skies are real HDR 
 
 ## Run it
 
-Needs Node 20.12 or newer. From this folder:
+Needs Node 20.12 or newer, up to 22. From this folder:
 
 ```bash
 npm install
@@ -72,13 +72,13 @@ This serves the website and the race server together on port 3000, or on `PORT` 
 Vercel runs the whole game: solo, multiplayer, names and leaderboards. It needs one free Postgres database, which Vercel can create for you.
 
 1. Sign in at [vercel.com](https://vercel.com) with GitHub, choose **Add New > Project** and import this repository.
-2. Set **Root Directory** to `web`, change nothing else, and deploy. This first version is the solo game.
+2. Change nothing and deploy. This first version is the solo game. (Root Directory can be the top of the repository or `web`; both work.)
 3. In the project, open **Storage**, create a **Neon** Postgres database on the free plan in **Singapore**, and connect it to the project.
 4. Open **Deployments**, and **Redeploy** the latest one. The build finds the database, creates the tables and turns multiplayer on.
 
 `JWT_SECRET` is optional there; without it, logins are signed with a key made from the database address.
 
-`web/vercel.json` holds the settings and `scripts/build-vercel.mjs` is the build. The free plan is for personal, non-commercial projects, and it pauses the site if the monthly allowance runs out.
+`vercel.json` holds the settings (`web/vercel.json` is the same for a project rooted there) and `scripts/build-vercel.mjs` is the build. The free plan is for personal, non-commercial projects, and it pauses the site if the monthly allowance runs out.
 
 ### How races work there
 

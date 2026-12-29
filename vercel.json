@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "buildCommand": "node scripts/build-vercel.mjs",
+  "outputDirectory": "web/.next",
+  "regions": ["sin1"],
+  "fluid": true
+}
