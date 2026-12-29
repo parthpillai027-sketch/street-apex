@@ -1,10 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CARS, TRACK_LENGTH, formatLap, paceMs, splitAt } from "@apex/shared";
+import { CARS, paceMs, type CarId } from "@apex/shared";
 import { rt } from "@/game/runtime";
-import { useGame } from "@/game/store";
-import { api } from "@/lib/api";
-import type { LapRow } from "@/lib/api-types";
+import { field, useGame } from "@/game/store";
 import { useRaf } from "./primitives";
 
 interface Row {
@@ -25,9 +23,6 @@ interface Table {
 }
 
 const REFRESH_MS = 200;
-/** The first moments of a lap say nothing about it, so the saved order stays up until then. */
-const SETTLE_MS = 2500;
-
 const gap = (ms: number, digits: number) => `${ms < 0 ? "\u2212" : "+"}${(Math.abs(ms) / 1000).toFixed(digits)}`;
 
 /** The leader, then whoever is closest to you. */
@@ -40,49 +35,56 @@ function crop(rows: Row[], size: number) {
   return [...rows.slice(0, lead), ...rows.slice(from, from + n)];
 }
 
-function raceTable(): Table {
-  const { room, playerId } = useGame.getState();
-  const cars = (room?.players ?? []).flatMap((p) => {
-    const you = p.id === playerId;
-    const info = rt.remotes.get(p.slot)?.info;
-    if (!you && !info) return [];
-    return [{ p, you, place: you ? rt.position : info!.position, dist: you ? rt.tracker.dist : info!.dist, done: you ? rt.finished : info!.finished }];
-  }).sort((a, b) => a.place - b.place || Number(b.you) - Number(a.you));
+interface Car {
+  id: string;
+  name: string;
+  color: string;
+  you: boolean;
+  dim?: boolean;
+  place: number;
+  dist: number;
+  done: boolean;
+}
+
+function onTrack(): Car[] {
+  const g = useGame.getState();
+  const others = field(g).filter((p) => p.id !== g.playerId || g.screen === "solo");
+  const color = (p: { carId: CarId; livery: number }) => CARS[p.carId].liveries[p.livery]!.glow;
+  const me = { you: true, place: rt.position, dist: rt.tracker.dist, done: rt.finished };
+  if (g.screen === "solo") {
+    return [
+      { id: "you", name: g.profile?.username ?? "You", color: color(g), ...me },
+      ...rt.rivals.flatMap((r) => {
+        const p = others.find((x) => x.slot === r.slot);
+        const ahead = r.tracker.dist > rt.tracker.dist;
+        return p ? [{ id: p.id, name: p.name, color: color(p), you: false, dist: r.tracker.dist, done: false, place: 1 + Number(!ahead) + rt.rivals.filter((o) => o.tracker.dist > r.tracker.dist).length }] : [];
+      }),
+    ];
+  }
+  const mine = g.room?.players.find((p) => p.id === g.playerId);
+  return [
+    ...(mine ? [{ id: mine.id, name: mine.name, color: color(mine), dim: !mine.connected, ...me }] : []),
+    ...others.flatMap((p) => {
+      const info = rt.remotes.get(p.slot)?.info;
+      return info ? [{ id: p.id, name: p.name, color: color(p), you: false, dim: !p.connected, place: info.position, dist: info.dist, done: info.finished }] : [];
+    }),
+  ];
+}
+
+function standings(): Table {
+  const cars = onTrack().sort((a, b) => a.place - b.place || Number(b.you) - Number(a.you));
   const mine = paceMs(rt.tracker.dist);
   const rows = cars.map((c, i): Row => {
     const d = mine - paceMs(c.dist);
-    // The server settles the order; keep the sign in step with it between snapshots.
+    // The order is settled elsewhere; keep the sign in step with it between updates.
     const signed = c.place < rt.position ? Math.min(d, 0) : Math.max(d, 0);
-    return {
-      id: c.p.id, rank: i + 1, name: c.p.name, you: c.you, dim: !c.p.connected, color: CARS[c.p.carId].liveries[c.p.livery]!.glow,
-      note: c.done ? "Finished" : c.you ? "" : rt.clock < 0 || rt.finished ? "" : gap(signed, 1),
-    };
+    return { id: c.id, rank: i + 1, name: c.name, you: c.you, dim: c.dim, color: c.color, note: c.done ? "Finished" : c.you || rt.clock < 0 || rt.finished ? "" : gap(signed, 1) };
   });
-  return { title: "Race", rank: rows.find((r) => r.you)?.rank ?? null, total: String(room?.players.length ?? 1), rows };
+  return { title: "Race", rank: rows.find((r) => r.you)?.rank ?? null, total: String(cars.length), rows };
 }
 
-function soloTable(rivals: LapRow[]): Table {
-  const { profile, soloLaps, carId, livery } = useGame.getState();
-  const best = Math.min(profile?.bestLapMs ?? Infinity, ...soloLaps.map((l) => l.lapMs));
-  const now = rt.tracker.currentLapMs(rt.clock);
-  const live = rt.tracker.timing && now > SETTLE_MS;
-  const dist = rt.tracker.dist - Math.floor(rt.tracker.dist / TRACK_LENGTH) * TRACK_LENGTH;
-  const you = { id: "you", name: profile?.username ?? "You", you: true, color: CARS[carId].liveries[livery]!.glow, ms: live ? now : best };
-  const all = [
-    ...rivals.map((r) => ({ id: r.username, name: r.username, you: false, color: CARS[r.carId].liveries[0]!.glow, ms: live ? splitAt(r.sectors, dist) : r.lapMs })),
-    you,
-  ].sort((a, b) => a.ms - b.ms);
-  const rows = all.map((r, i): Row => ({
-    id: r.id, rank: i + 1, name: r.name, you: r.you, color: r.color,
-    note: live ? (r.you ? "" : gap(r.ms - now, 2)) : Number.isFinite(r.ms) ? formatLap(r.ms) : "No time",
-  }));
-  return { title: live ? "This lap" : "Best laps", rank: rows.findIndex((r) => r.you) + 1, total: String(rows.length), rows };
-}
-
-/** Live running order: the race in multiplayer, this lap against the leaderboard in solo. */
-export function RankTable({ race }: { race: boolean }) {
-  const runId = useGame((s) => s.runId);
-  const [rivals, setRivals] = useState<LapRow[] | null>(null);
+/** Live running order of the cars on the track, with the gap to each. */
+export function RankTable() {
   const [table, setTable] = useState<Table | null>(null);
   const last = useRef(0);
   const shown = useRef("");
@@ -90,17 +92,13 @@ export function RankTable({ race }: { race: boolean }) {
   useEffect(() => {
     // Builds the pace curve during the countdown rather than mid-corner.
     paceMs(0);
-    if (race) return;
-    let on = true;
-    api<{ rows: LapRow[] }>("/api/leaderboard?type=laps").then((r) => on && setRivals(r.rows.filter((x) => !x.you)), () => {});
-    return () => void (on = false);
-  }, [race, runId]);
+  }, []);
 
   useRaf(() => {
     const t = performance.now();
-    if (t - last.current < REFRESH_MS || (!race && !rivals)) return;
+    if (t - last.current < REFRESH_MS) return;
     last.current = t;
-    const full = race ? raceTable() : soloTable(rivals!);
+    const full = standings();
     const roomy = window.innerWidth >= 640 && window.innerHeight > 560;
     const next = { ...full, rows: crop(full.rows, roomy ? 6 : 3) };
     const key = JSON.stringify(next);

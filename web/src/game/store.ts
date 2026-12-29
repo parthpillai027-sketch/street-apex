@@ -1,6 +1,6 @@
 "use client";
 import { create } from "zustand";
-import type { CarId, LapTime, RoomSnapshot, TimeOfDay } from "@apex/shared";
+import type { CarId, LapTime, RoomPlayer, RoomSnapshot, TimeOfDay } from "@apex/shared";
 import type { Profile } from "@/lib/api-types";
 
 export type Screen = "menu" | "garage" | "leaderboard" | "multiplayer" | "solo" | "race" | "podium";
@@ -27,6 +27,8 @@ interface GameState {
   playerId: string | null;
   netStatus: "offline" | "connecting" | "online" | "reconnecting";
   soloLaps: LapTime[];
+  /** the computer drivers in a solo run */
+  rivals: RoomPlayer[];
   toasts: Toast[];
   set: (patch: Partial<GameState>) => void;
   toast: (text: string, tone?: Toast["tone"]) => void;
@@ -53,6 +55,7 @@ export const useGame = create<GameState>((set, get) => ({
   playerId: null,
   netStatus: "offline",
   soloLaps: [],
+  rivals: [],
   toasts: [],
   set,
   toast: (text, tone = "info") => {
@@ -61,6 +64,10 @@ export const useGame = create<GameState>((set, get) => ({
     setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), 4200);
   },
 }));
+
+/** Everyone on the track: the room online, the computer drivers in solo. */
+export const field = (s: Pick<GameState, "screen" | "room" | "rivals">): RoomPlayer[] => (s.screen === "solo" ? s.rivals : s.room?.players ?? NOBODY);
+const NOBODY: RoomPlayer[] = [];
 
 const PREFS = "apex-prefs";
 export function loadPrefs() {

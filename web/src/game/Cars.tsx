@@ -8,7 +8,7 @@ import { audio } from "./audio";
 import { F1Car, type CarHandle } from "./F1Car";
 import { emitCar } from "./Effects";
 import { SHOWCASE, rt } from "./runtime";
-import { useGame } from "./store";
+import { field, useGame } from "./store";
 
 export function PlayerCar() {
   const carId = useGame((s) => s.carId);
@@ -73,9 +73,9 @@ function F1CarWithLight({ carId, livery, hideDriver, carRef, light }: { carId: R
 }
 
 export function RemoteCars() {
-  const room = useGame((s) => s.room);
+  const cars = useGame(field);
   const me = useGame((s) => s.playerId);
-  return room?.players.filter((p) => p.id !== me).map((p) => <RemoteCar key={p.id} player={p} />);
+  return cars.filter((p) => p.id !== me).map((p) => <RemoteCar key={p.id} player={p} />);
 }
 
 function RemoteCar({ player }: { player: RoomPlayer }) {
@@ -162,8 +162,8 @@ export function GhostCar() {
     const h = ref.current;
     if (!h) return;
     const v = rt.ghostView;
-    // Gone before its bodywork could touch the player's: two cars must never share a space.
-    h.group.visible = !!v && Math.hypot(v.x - rt.view.x, v.z - rt.view.z) > 6.7;
+    // Gone before its bodywork could touch a real one: two cars must never share a space.
+    h.group.visible = !!v && [rt.view, ...[...rt.remotes.values()].flatMap((r) => r.view ?? [])].every((c) => Math.hypot(v.x - c.x, v.z - c.z) > 6.7);
     if (!v) return;
     h.group.position.set(v.x, 0, v.z);
     h.group.rotation.y = v.heading;

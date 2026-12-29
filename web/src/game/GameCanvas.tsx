@@ -73,7 +73,7 @@ function Actors() {
   return (
     <>
       {driving && <PlayerCar />}
-      {screen === "race" && <RemoteCars />}
+      {driving && <RemoteCars />}
       {screen === "solo" && <GhostKeyed />}
       {screen === "podium" && <Podium />}
       {!driving && screen !== "podium" && <ShowcaseCar />}

@@ -5,7 +5,7 @@ import { CARS, RACE_LAPS, SECTORS, TRACK, formatDelta, formatLap, gearbox, kmh, 
 import { touch } from "@/game/input";
 import { rt } from "@/game/runtime";
 import { requestReset } from "@/game/Simulation";
-import { useGame } from "@/game/store";
+import { field, useGame } from "@/game/store";
 import { useRaf } from "./primitives";
 import { RankTable } from "./RankTable";
 
@@ -21,7 +21,7 @@ export function Hud() {
   return (
     <div className="num pointer-events-none absolute inset-0 select-none [text-shadow:0_1px_10px_rgba(12,5,18,.75)]">
       <SpeedLines />
-      <RankTable race={race} />
+      <RankTable />
       <Timing race={race} />
       <Minimap />
       <Speedo />
@@ -108,13 +108,13 @@ function Minimap() {
     const b = trackPoint(0, 44);
     return { d: `M${S.filter((_, i) => i % 6 === 0).map((p) => `${p.x.toFixed(0)} ${p.z.toFixed(0)}`).join("L")}Z`, box, start: `M${a.x} ${a.z}L${b.x} ${b.z}` };
   }, []);
-  const room = useGame((s) => s.room);
+  const players = useGame(field);
+  const playerId = useGame((s) => s.playerId);
   const carId = useGame((s) => s.carId);
   const livery = useGame((s) => s.livery);
   const dots = useRef(new Map<number, SVGCircleElement>());
   const me = useRef<SVGGElement>(null);
   const ghost = useRef<SVGCircleElement>(null);
-  const slot = room?.players.find((p) => p.id === useGame.getState().playerId)?.slot;
   useRaf(() => {
     me.current?.setAttribute("transform", `translate(${rt.view.x} ${rt.view.z}) rotate(${180 - (rt.view.heading * 180) / Math.PI})`);
     dots.current.forEach((el, s) => {
@@ -139,7 +139,7 @@ function Minimap() {
       <path d={d} fill="none" stroke="#fff4e2" strokeWidth={17} strokeLinejoin="round" />
       <path d={start} stroke="#ffc61a" strokeWidth={14} />
       <circle ref={ghost} r={34} fill="#9fe8ff" opacity={0} />
-      {room?.players.filter((p) => p.slot !== slot).map((p) => (
+      {players.filter((p) => p.id !== playerId).map((p) => (
         <circle key={p.slot} ref={(el) => void (el ? dots.current.set(p.slot, el) : dots.current.delete(p.slot))} r={42} fill={CARS[p.carId].liveries[p.livery]!.glow} stroke="#140d1c" strokeWidth={9} />
       ))}
       <g ref={me}><path d="M0 -78L54 56L0 28L-54 56Z" fill={CARS[carId].liveries[livery]!.glow} stroke="#140d1c" strokeWidth={9} strokeLinejoin="round" /></g>

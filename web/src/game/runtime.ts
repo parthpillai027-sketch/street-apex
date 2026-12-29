@@ -1,4 +1,4 @@
-import { CARS, LapTracker, RemoteBuffer, createCar, gridSlot, trackPoint, type CarId, type CarSpec, type CarState, type LapEvent, type RemoteView, type Ride, type SnapshotCar } from "@apex/shared";
+import { CARS, LapTracker, RemoteBuffer, createCar, gridSlot, trackPoint, type CarId, type CarSpec, type CarState, type LapEvent, type RemoteView, type Ride, type Rival, type SnapshotCar } from "@apex/shared";
 
 /** Per-frame game state. Lives outside React: the canvas writes it, the HUD reads it. */
 export interface Remote {
@@ -36,6 +36,8 @@ export const rt = {
   position: 1,
   slot: 0,
   remotes: new Map<number, Remote>(),
+  /** computer drivers, solo only; what they look like this frame goes into remotes like anyone else's */
+  rivals: [] as Rival[],
   ghost: null as GhostLap | null,
   ghostView: null as { x: number; z: number; heading: number } | null,
   /** camera shake energy, decays */

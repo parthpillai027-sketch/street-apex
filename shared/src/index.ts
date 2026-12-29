@@ -8,3 +8,4 @@ export * from "./interp";
 export * from "./pace";
 export * from "./surface";
 export * from "./suspension";
+export * from "./rivals";

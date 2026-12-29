@@ -2,14 +2,14 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
-  CARS, NO_INPUT, PHYSICS_DT, RACE_LAPS, autopilot, collideWithCar, pushClear, resetToTrack, slipstreamFrom, stepCar, trackPoint, wrapAngle, type OtherCar,
+  CARS, NO_INPUT, PHYSICS_DT, RACE_LAPS, autopilot, collideWithCar, pushClear, resetToTrack, slipstreamFrom, stepCar, stepRivals, trackPoint, wrapAngle, type OtherCar,
 } from "@apex/shared";
 import { audio } from "./audio";
 import { readInput } from "./input";
 import { remotePose, sendState, serverNow } from "./net";
 import { rt } from "./runtime";
-import { soloFrame, soloStep, startSolo } from "./solo";
-import { useGame } from "./store";
+import { showRivals, soloFrame, soloStep, startSolo } from "./solo";
+import { field, useGame } from "./store";
 
 /** Runs before everything else each frame: physics, lap timing, networking, sound. */
 export function Simulation() {
@@ -37,8 +37,9 @@ export function Simulation() {
 
     if (racing && g.room?.startAt) rt.clock = serverNow() - g.room.startAt;
     const raw = g.paused ? NO_INPUT : readInput();
-    const others: OtherCar[] = [];
-    for (const slot of rt.remotes.keys()) {
+    // Online, the others are where the network says; in solo they are simulated here, step by step
+    let others: OtherCar[] = racing ? [] : rt.rivals.map((x) => x.car);
+    if (racing) for (const slot of rt.remotes.keys()) {
       const v = remotePose(slot);
       if (v) others.push(v);
     }
@@ -59,7 +60,10 @@ export function Simulation() {
       if (n % 6 === 1) c.slipstream += (slipstreamFrom(c, others) - c.slipstream) * 0.2;
       stepCar(c, input, rt.spec, PHYSICS_DT);
       for (const o of others) collideWithCar(c, o);
-      if (!racing) soloStep(rt.tracker.update(c.s, rt.clock));
+      if (!racing) {
+        soloStep(rt.tracker.update(c.s, rt.clock));
+        stepRivals(rt.rivals, c, rt.tracker.dist, rt.clock, PHYSICS_DT);
+      }
     }
 
     const c = rt.car;
@@ -68,6 +72,10 @@ export function Simulation() {
     rt.view.z = rt.prev.z + (c.z - rt.prev.z) * u;
     rt.view.heading = rt.prev.heading + wrapAngle(c.heading - rt.prev.heading) * u;
 
+    if (!racing) {
+      showRivals(u);
+      others = [...rt.remotes.values()].flatMap((x) => x.view ?? []);
+    }
     for (const o of others) {
       const d = pushClear(rt.view, o);
       if (!d) continue;
@@ -115,7 +123,7 @@ export function Simulation() {
     audio.frame(rt.spec, { forward: c.forward, throttle: rt.finished ? 0.4 : raw.throttle, slip: c.slip, drifting: c.drifting, nitro: c.nitroOn, revving: rt.clock < 0 });
     let i = 0;
     for (const r of rt.remotes.values()) {
-      const p = g.room?.players.find((x) => x.slot === r.slot);
+      const p = field(g).find((x) => x.slot === r.slot);
       if (!r.view || !p) {
         audio.remote(i++, null, 0, 0, 0, 0);
         continue;
