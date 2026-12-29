@@ -2,17 +2,20 @@
 
 First-person open-wheel racing on Mumbai's Marine Drive, in the browser. Race three computer drivers, or up to three friends online.
 
+**Play it: [street-apex.vercel.app](https://street-apex.vercel.app).** Nothing to install, and no email or password needed.
+
 ## What's in it
 
 - **Solo:** three laps against three rivals on Easy, Medium or Hard. Finish under 2:21 for an S, 2:30 for an A, 2:42 for a B.
 - **Multiplayer:** three-lap races for up to four drivers, joined by room code or invite link.
 - **Driver's-seat view** with a turning wheel and a live display, plus a chase camera.
 - **A clean track:** smooth tarmac with only the racing cars on it. City traffic stays behind the walls.
-- **Nitro**, earned by drifting, slipstreaming and passing rivals closely.
+- **Nitro**, earned by drifting, slipstreaming and passing rivals closely. It cuts out when the tank is empty; let go and press again after a short refill, or keep holding until a quarter of the tank is back.
+- **A live rank table** during the race.
 - **Four cars** to choose in the garage, leaderboards, and three times of day.
-- Keyboard, gamepad and touch controls.
+- Keyboard, gamepad and touch controls, listed on the **Controls** screen in the menu.
 
-No API keys or outside accounts are needed.
+No API keys or outside accounts are needed to run it on your own computer.
 
 ## How it's made
 
@@ -49,7 +52,7 @@ Open <http://localhost:3000>. `dev` starts both processes: Next.js on port 3000 
 | `npm run db:seed` | Reseed the House drivers (real players are untouched) |
 | `npm run db:reset` | **Deletes all data**, then migrates and seeds |
 | `npm run db:studio` | Browse the database |
-| `npm test` | Physics, lap timing, netcode, race rules, live sockets |
+| `npm test` | Physics, nitro, rivals, lap timing, netcode, race rules, live sockets |
 | `npm run check:traffic` | Proves no two vehicles can overlap: parked, moving (for all time) and race cars in crashes |
 | `npm run typecheck` | TypeScript across all packages |
 
@@ -72,9 +75,15 @@ This serves the website and the race server together on port 3000, or on `PORT` 
 Vercel runs the whole game: solo, multiplayer, names and leaderboards. It needs one free Postgres database, which Vercel can create for you.
 
 1. Sign in at [vercel.com](https://vercel.com) with GitHub, choose **Add New > Project** and import this repository.
-2. Change nothing and deploy. This first version is the solo game. (Root Directory can be the top of the repository or `web`; both work.)
-3. In the project, open **Storage**, create a **Neon** Postgres database on the free plan in **Singapore**, and connect it to the project.
-4. Open **Deployments**, and **Redeploy** the latest one. The build finds the database, creates the tables and turns multiplayer on.
+2. Check that the preset says **Next.js**, change nothing and deploy. This first version is the solo game. (Root Directory can be the top of the repository or `web`; both work.)
+3. Open [vercel.com/marketplace/neon](https://vercel.com/marketplace/neon), install **Neon** on the free plan in **Singapore**, and connect it to the project. Leave **Connection Name** empty, and leave both boxes under **Create database branch for deployment** unticked so every version of the site keeps the same players and scores.
+4. In the project, open **Deployments** and **Redeploy** the latest one. The build finds the database, creates the tables and turns multiplayer on.
+
+After that, every push to `main` goes live by itself.
+
+Share the short `your-project.vercel.app` address. The long addresses on each deployment's page are previews, and Vercel may ask visitors to log in there. If the short one asks too, turn off **Vercel Authentication** under **Settings > Deployment Protection**.
+
+To look at the data, open the database from **Find** in Vercel and choose **Data Editor**. Edits there change the live game.
 
 `JWT_SECRET` is optional there; without it, logins are signed with a key made from the database address.
 
@@ -144,10 +153,18 @@ prisma/    schema, migrations, seed
 - **Graphics** start on High (planar road reflections, bloom, 4x MSAA) and step down by themselves if the frame rate stays under 45. Fix a level in Settings.
 - **Sessions** are signed http-only cookies. The race server gets a separate two-minute token, so it never sees the cookie.
 
+### Security
+
+- Passwords are stored as bcrypt hashes. Players give only a driver name and, if they want one, a password.
+- Session cookies cannot be read by scripts, and the API accepts only JSON, so other sites cannot post forms to it.
+- Sign-in, sign-up and lap saving are rate limited.
+- Secrets stay in `.env` or the host's settings, never in the repository.
+
 ### Limits worth knowing
 
 - Solo laps are timed in the browser. The API rejects impossible times, but a determined cheat could still post a plausible fake. Race laps are timed by the server.
 - Outside Vercel, rooms live in memory, so run one copy of the game. Rate limits are counted per copy everywhere.
+- Driver names are not checked for bad language, and there is no password reset.
 
 ## Configuration
 
