@@ -67,17 +67,18 @@ npm start
 
 This serves the website and the race server together on port 3000, or on `PORT` if it is set.
 
-## Put it online with Railway
+## Put it online with Render
 
-The game is one app on one address, built from the `Dockerfile`. No API keys, and no separate database to set up: it uses a SQLite file on a volume.
+`render.yaml` describes everything: one web service built from the `Dockerfile`, a random `JWT_SECRET`, and a 1 GB disk for the SQLite file. No API keys, and no separate database. The disk needs a paid instance.
 
-1. On [railway.com](https://railway.com), create a project from this GitHub repository.
-2. In the service's **Variables**, add `JWT_SECRET`: 32 or more random characters. `openssl rand -hex 32` makes one. Keep it private, and use a different one from your computer's.
-3. Attach a **volume** to the service with the mount path `/data`. Without one, driver names and leaderboards are lost at every deploy.
-4. In **Settings**, set the health check path to `/health`, keep it at one replica, and leave sleeping off so that rooms stay open.
-5. Under **Networking**, generate a domain, then open it.
+1. Sign in at [render.com](https://render.com) with GitHub.
+2. Choose **New > Blueprint** and pick this repository.
+3. Check the name, plan and disk it lists, then apply.
+4. When the service is live, open its `onrender.com` address.
 
-Each start brings the database up to date and adds the House drivers. A deploy ends any race in progress. Any other host that runs a Dockerfile works too: set `JWT_SECRET`, and point `DATABASE_URL` at a file on a permanent disk, such as `file:/data/street-apex.db`. Serverless hosts such as Vercel cannot run the race server.
+Later pushes to `main` deploy by themselves. A deploy takes the game down briefly and ends any race in progress. Keep it at one instance.
+
+Any other host that runs a Dockerfile works too: set `JWT_SECRET` (32 or more random characters), and point `DATABASE_URL` at a file on a permanent disk, such as `file:/data/street-apex.db`. On Railway, attaching a volume is enough and `DATABASE_URL` can stay unset. Serverless hosts such as Vercel cannot run the race server.
 
 ## Controls
 
@@ -132,7 +133,7 @@ All settings live in `.env` at the project root; see `.env.example`.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | `file:./dev.db` | Relative to `prisma/` |
-| `JWT_SECRET` | generated | Same value for web and race server |
+| `JWT_SECRET` | generated | Signs player logins |
 | `PORT` | `3000` | Production only: the one port for everything. Hosts set it. |
 | `SOCKET_PORT` | `4000` | Race server in development |
 | `WEB_ORIGIN` | any | Comma-separated origins allowed to open sockets, if the race server is on another address |
