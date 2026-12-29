@@ -1,0 +1,401 @@
+"use client";
+import { useEffect, useMemo } from "react";
+import * as THREE from "three";
+import { TRACK_LENGTH, trackPoint } from "@apex/shared";
+import { useAtmosphere } from "../atmosphere";
+import { Instances } from "../Instances";
+import { box, canvasTexture, merge, rng, rod, tinted, type Place } from "../geo";
+import { COAST, buildLots } from "./layout";
+
+const BAY = 3.2;
+const FLOOR = 3.4;
+const TILE = 8;
+
+/** 8x8 window tile. Two canvases from one layout: painted facade, and which rooms have lights on. */
+function facadeTextures() {
+  const px = 64;
+  const size = px * TILE;
+  const r = rng(11);
+  const rooms = Array.from({ length: TILE * TILE }, () => ({ lit: r() < 0.46, warm: r(), blind: r(), ac: r() < 0.18 }));
+  const each = (fn: (x: number, y: number, m: (typeof rooms)[number]) => void) => rooms.forEach((m, i) => fn((i % TILE) * px, Math.floor(i / TILE) * px, m));
+  const wrap = (t: THREE.Texture) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  };
+  const map = canvasTexture(size, size, (c) => {
+    c.fillStyle = "#f4f0ea";
+    c.fillRect(0, 0, size, size);
+    for (let i = 0; i < 2600; i++) {
+      c.fillStyle = `rgba(90,70,60,${r() * 0.05})`;
+      c.fillRect(r() * size, r() * size, 2 + r() * 5, 6 + r() * 34);
+    }
+    each((x, y, m) => {
+      c.fillStyle = "#b9afa6";
+      c.fillRect(x + 8, y + 12, 48, 40);
+      const g = c.createLinearGradient(0, y + 14, 0, y + 50);
+      g.addColorStop(0, "#2c3b49");
+      g.addColorStop(1, "#4c5f6c");
+      c.fillStyle = g;
+      c.fillRect(x + 10, y + 14, 44, 36);
+      c.fillStyle = `rgba(226,214,190,${0.25 + m.blind * 0.5})`;
+      c.fillRect(x + 10, y + 14, 44, 6 + m.blind * 16);
+      c.fillStyle = "#e9e2d8";
+      c.fillRect(x + 31, y + 14, 2, 36);
+      c.fillRect(x + 10, y + 30, 44, 2);
+      if (m.ac) {
+        c.fillStyle = "#d3d0ca";
+        c.fillRect(x + 36, y + 42, 16, 10);
+      }
+    });
+  });
+  const glow = canvasTexture(size, size, (c) => {
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, size, size);
+    each((x, y, m) => {
+      if (!m.lit) return;
+      const hue = m.warm > 0.9 ? "150,220,255" : m.warm > 0.8 ? "255,140,190" : "255,196,120";
+      const g = c.createLinearGradient(0, y + 14, 0, y + 50);
+      g.addColorStop(0, `rgba(${hue},${0.55 + m.blind * 0.45})`);
+      g.addColorStop(1, `rgba(${hue},0.35)`);
+      c.fillStyle = g;
+      c.fillRect(x + 10, y + 14, 21, 36);
+      c.fillRect(x + 33, y + 14, 21, 36);
+    });
+  });
+  return { map: wrap(map), glow: wrap(glow) };
+}
+
+/** Lit shop window: mullions, shelves, stock and someone behind the counter. */
+function shopTexture() {
+  return canvasTexture(256, 192, (c) => {
+    const r = rng(61);
+    const g = c.createLinearGradient(0, 0, 0, 192);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.55, "#b9a48c");
+    g.addColorStop(1, "#4a3a34");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 256, 192);
+    for (const y of [58, 92, 126]) {
+      for (let x = 6; x < 250; x += 7 + r() * 9) {
+        const h = 10 + r() * 16;
+        c.fillStyle = `hsl(${r() * 360},45%,${22 + r() * 30}%)`;
+        c.fillRect(x, y - h, 5 + r() * 6, h);
+      }
+      c.fillStyle = "#3a2b25";
+      c.fillRect(0, y, 256, 4);
+    }
+    c.fillStyle = "#1c1416";
+    c.beginPath();
+    c.arc(176, 92, 13, 0, 7);
+    c.fill();
+    c.fillRect(158, 104, 36, 60);
+    c.fillRect(0, 150, 256, 42);
+    c.fillStyle = "#17110f";
+    for (const x of [0, 82, 168, 250]) c.fillRect(x, 0, 6, 192);
+    c.fillRect(0, 0, 256, 6);
+    c.fillRect(0, 34, 256, 4);
+  });
+}
+
+/** Rectangle with rounded front corners, the signature of Marine Drive's streamline blocks. */
+function footprint(w: number, d: number, radius: number, grow = 0): [number, number][] {
+  const hw = w / 2 + grow;
+  const hd = d / 2 + grow;
+  const r = Math.max(0.01, radius + grow);
+  const pts: [number, number][] = [[-hw, -hd], [hw, -hd]];
+  const steps = radius > 0.5 ? 7 : 1;
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * (Math.PI / 2);
+    pts.push([hw - r + Math.cos(a) * r, hd - r + Math.sin(a) * r]);
+  }
+  for (let i = 0; i <= steps; i++) {
+    const a = Math.PI / 2 + (i / steps) * (Math.PI / 2);
+    pts.push([-hw + r + Math.cos(a) * r, hd - r + Math.sin(a) * r]);
+  }
+  return pts;
+}
+
+function walls(fp: [number, number][], y0: number, y1: number, offset = 0) {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  let run = offset;
+  for (let i = 0; i < fp.length; i++) {
+    const a = fp[i]!;
+    const b = fp[(i + 1) % fp.length]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // Flat faces hold a whole number of bays; curves share the running width.
+    const span = len > BAY ? Math.round(len / BAY) : len / BAY;
+    const u0 = run / TILE;
+    const u1 = (run + span) / TILE;
+    run += span;
+    const v0 = y0 / FLOOR / TILE;
+    const v1 = y1 / FLOOR / TILE;
+    pos.push(a[0], y0, a[1], b[0], y1, b[1], b[0], y0, b[1], a[0], y0, a[1], a[0], y1, a[1], b[0], y1, b[1]);
+    uv.push(u0, v0, u1, v1, u1, v0, u0, v0, u0, v1, u1, v1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return tinted(g);
+}
+
+function slab(fp: [number, number][], y: number, h: number, paint: string) {
+  const s = new THREE.Shape(fp.map(([x, z]) => new THREE.Vector2(x, -z)));
+  return tinted(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y, 0), paint);
+}
+
+interface Kind {
+  w: number;
+  d: number;
+  floors: number;
+  radius: number;
+  style: "deco" | "corner" | "chawl" | "tower";
+}
+const KINDS: Kind[] = [
+  { w: 25.6, d: 16, floors: 6, radius: 5, style: "deco" },
+  { w: 19.2, d: 16, floors: 7, radius: 6.4, style: "corner" },
+  { w: 32, d: 16, floors: 5, radius: 3.5, style: "deco" },
+  { w: 22.4, d: 16, floors: 6, radius: 0, style: "deco" },
+  { w: 28.8, d: 12.8, floors: 4, radius: 0, style: "chawl" },
+  { w: 22.4, d: 16, floors: 11, radius: 3, style: "tower" },
+  { w: 25.6, d: 19.2, floors: 19, radius: 0, style: "tower" },
+  { w: 19.2, d: 19.2, floors: 27, radius: 5, style: "tower" },
+];
+
+function buildKind(k: Kind, seed: number) {
+  const ground = 4.2;
+  const top = ground + k.floors * FLOOR;
+  const fp = footprint(k.w, k.d, k.radius);
+  // Shift v so windows start on a floor line above the shops.
+  const facade = [walls(fp, ground, top, seed * 3)];
+  const uvs = facade[0]!.getAttribute("uv") as THREE.BufferAttribute;
+  for (let i = 0; i < uvs.count; i++) uvs.setY(i, uvs.getY(i) - ground / FLOOR / TILE + seed / TILE);
+  const trim: THREE.BufferGeometry[] = [];
+  const light = "#fffaf0";
+  trim.push(slab(footprint(k.w, k.d, k.radius, -0.5), 0, ground, "#6d5f5c"));
+  trim.push(slab(footprint(k.w, k.d, k.radius, 1.1), ground - 0.35, 0.4, light));
+  if (k.style === "tower") {
+    for (let f = 4; f < k.floors; f += 5) trim.push(slab(footprint(k.w, k.d, k.radius, 0.25), ground + f * FLOOR, 0.5, light));
+    trim.push(slab(footprint(k.w, k.d, k.radius, 0.3), top, 1.1, light), box(k.w * 0.4, 3.4, k.d * 0.4, 0, top + 2.4, 0, "#bfb6ae"));
+    trim.push(rod([2, top + 3, 0], [2, top + 13, 0], 0.16, 0.05, "#77706e"));
+  } else {
+    // Eyebrow ledges over every floor
+    for (let f = 1; f <= k.floors; f++) trim.push(slab(footprint(k.w, k.d, k.radius, k.style === "chawl" ? 1.15 : 0.55), ground + f * FLOOR - 0.42, 0.2, light));
+    trim.push(slab(footprint(k.w, k.d, k.radius, 0.15), top, 0.95, light));
+    if (k.style === "chawl") {
+      for (let x = -k.w / 2 + 0.6; x <= k.w / 2; x += 3.2) trim.push(box(0.22, k.floors * FLOOR, 0.22, x, ground + (k.floors * FLOOR) / 2, k.d / 2 + 1, "#8a5a3c"));
+      for (let f = 0; f < k.floors; f++) trim.push(box(k.w + 1.4, 0.9, 0.08, 0, ground + f * FLOOR + 0.5, k.d / 2 + 1.08, "#a06a45"));
+    } else {
+      // Stepped central tower with fins and a flagpole
+      const x = k.style === "corner" ? k.w * 0.24 : 0;
+      const z = k.d / 2 + 0.3;
+      trim.push(box(4.4, top - ground + 4.2, 1.3, x, (top + ground + 4.2) / 2, z, light));
+      for (const [dx, h] of [[-3, 2.6], [3, 2.6], [-1.3, 5.6], [0, 6.8], [1.3, 5.6]] as const) trim.push(box(0.42, top - ground + h, 0.6, x + dx, (top + ground + h) / 2, z + 0.62, "#ffffff"));
+      trim.push(rod([x, top + 6, z], [x, top + 12.5, z], 0.09, 0.04, "#776f6c"));
+      trim.push(box(6, 2.4, 4, -k.w * 0.28, top + 1.9, -k.d * 0.2, "#c8bfb6"));
+    }
+  }
+  // Shopfronts: lit glass under the canopy, striped awnings
+  const r = rng(seed + 40);
+  const glass: THREE.BufferGeometry[] = [];
+  const awn = ["#c4362f", "#1f7a6b", "#f0b51c", "#31507e", "#d96a2b"];
+  for (let x = -k.w / 2 + Math.max(k.radius, 1) + 2; x < k.w / 2 - Math.max(k.radius, 1) - 1; x += 4.6) {
+    if (r() < 0.8) glass.push(box(3.5, 2.5, 0.1, x, 1.75, k.d / 2 - 0.42, ["#ffd59a", "#ffe9c6", "#9be8ff", "#ffb0d0"][Math.floor(r() * 4)]!));
+    trim.push(box(3.9, 0.1, 1.7, x, 3.15, k.d / 2 + 0.5, awn[Math.floor(r() * awn.length)]!, 0, 0.32));
+  }
+  return { facade: merge(facade), trim: merge(trim), glass: glass.length ? merge(glass) : null };
+}
+
+export function City() {
+  const a = useAtmosphere();
+  const lots = useMemo(() => buildLots(KINDS), []);
+  const kinds = useMemo(() => KINDS.map(buildKind), []);
+  const mats = useMemo(() => {
+    const t = facadeTextures();
+    return {
+      facade: new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.glow, emissive: "#ffffff", roughness: 0.8, envMapIntensity: 0.6 }),
+      trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.6 }),
+      glass: new THREE.MeshBasicMaterial({ map: shopTexture(), vertexColors: true, toneMapped: false }),
+    };
+  }, []);
+  useEffect(() => {
+    mats.facade.emissiveIntensity = a.windows * 1.5;
+    mats.glass.color.setScalar(0.5 + a.windows * 0.75);
+  }, [a, mats]);
+
+  const byKind = useMemo(() => KINDS.map((_, v) => lots.filter((l) => l.variant === v).map((l): Place => ({ x: l.x, z: l.z, ry: l.ry, color: l.color }))), [lots]);
+  return (
+    <>
+      {kinds.map((k, i) => {
+        const places = byKind[i]!;
+        if (!places.length) return null;
+        return (
+          <group key={i}>
+            <Instances geometry={k.facade} material={mats.facade} places={places} castShadow receiveShadow />
+            <Instances geometry={k.trim} material={mats.trim} places={places} castShadow receiveShadow />
+            {k.glass && <Instances geometry={k.glass} material={mats.glass} places={places.map((p) => ({ ...p, color: undefined }))} />}
+          </group>
+        );
+      })}
+      <Skyline facade={mats.facade} />
+    </>
+  );
+}
+
+/** Far shore: Malabar Hill curling round the bay, Nariman Point's towers, and the Sea Link on the horizon. */
+function Skyline({ facade }: { facade: THREE.Material }) {
+  const a = useAtmosphere();
+  const towers = useMemo(() => {
+    const r = rng(23);
+    const out: Place[] = [];
+    const add = (x: number, z: number, w: number, h: number, base = 0) => out.push({ x, y: base, z, ry: r() * 0.6, scale: [w, h, w * (0.7 + r() * 0.5)], color: ["#d8cbbf", "#c9c2cc", "#e2cdb6", "#b9c3cc"][Math.floor(r() * 4)] });
+    // Malabar Hill: rises to the west across the water
+    for (let i = 0; i < 74; i++) {
+      const u = i / 74;
+      const x = -250 - u * 940 - r() * 40;
+      const z = -900 + Math.sin(u * 2.6) * 90 + u * 330 - r() * 120;
+      add(x, z, 15 + r() * 15, 28 + r() * 75 * (0.5 + Math.sin(u * 3)), Math.sin(Math.min(1, u * 1.4) * Math.PI) * 22);
+    }
+    // Nariman Point, south
+    for (let i = 0; i < 30; i++) add(-190 + r() * 420, 870 + r() * 240, 22 + r() * 18, 50 + r() * 85);
+    // City depth to the east and north
+    for (let i = 0; i < 90; i++) add(500 + r() * 520, -860 + r() * 1800, 18 + r() * 20, 30 + r() * 100);
+    for (let i = 0; i < 34; i++) add(-160 + r() * 660, -900 - r() * 260, 18 + r() * 16, 28 + r() * 70);
+    return out;
+  }, []);
+  const tower = useMemo(() => {
+    // Unit box with uvs for a 9-bay, 20-floor face; instances stretch it, which is invisible at this range.
+    const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const uv = g.getAttribute("uv") as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (9 / TILE), uv.getY(i) * (20 / TILE));
+    return tinted(g);
+  }, []);
+  const link = useMemo(() => {
+    const parts: THREE.BufferGeometry[] = [box(1500, 3, 14, 0, 24, 0)];
+    for (const x of [-180, 180]) {
+      parts.push(rod([x - 26, 0, 0], [x, 150, 0], 5, 3), rod([x + 26, 0, 0], [x, 150, 0], 5, 3));
+      for (let i = 1; i <= 12; i++) for (const s of [-1, 1]) parts.push(rod([x, 60 + i * 7, 0], [x + s * i * 13, 25, 0], 0.55, 0.55, "#ffffff", 3));
+    }
+    for (let x = -720; x <= 720; x += 60) parts.push(box(6, 24, 8, x, 12, 0));
+    return merge(parts);
+  }, []);
+  const lights = useMemo(() => {
+    const p: number[] = [];
+    for (let x = -740; x <= 740; x += 22) p.push(x, 31, 0);
+    for (const x of [-180, 180]) p.push(x, 153, 0);
+    return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  }, []);
+  const haze = useMemo(() => new THREE.Color(a.mid).lerp(new THREE.Color(a.horizon), 0.45).multiplyScalar(0.62), [a]);
+  return (
+    <>
+      <Instances geometry={tower} material={facade} places={towers} />
+      <group position={[-1500, -4, -170]} rotation-y={1.15}>
+        <mesh geometry={link}>
+          <meshBasicMaterial color={haze} fog={false} />
+        </mesh>
+        <points geometry={lights}>
+          <pointsMaterial color={new THREE.Color("#ffd9a0").multiplyScalar(0.4 + 2 * a.lamps)} size={2.2} sizeAttenuation={false} fog={false} toneMapped={false} />
+        </points>
+      </group>
+    </>
+  );
+}
+
+/** Land, promenade, median and service road. */
+export function Land() {
+  const land = useMemo(() => {
+    const pts: THREE.Vector2[] = [];
+    const push = (x: number, z: number) => pts.push(new THREE.Vector2(x, -z));
+    const edge = 24.5;
+    // Shoreline follows the outside of the circuit from the southern hairpin to the northern one
+    for (let s = TRACK_LENGTH - 60; s < TRACK_LENGTH + 1450; s += 8) {
+      const p = trackPoint(s, edge);
+      push(p.x, p.z);
+    }
+    for (const [x, z] of [[-240, -860], [-520, -800], [-820, -700], [-1080, -540], [-1230, -470], [-1330, -560], [-1300, -1900], [2300, -1900], [2300, 1900], [-420, 1900], [-330, 1040], [-210, 760], [-120, 690]] as const) push(x, z);
+    return new THREE.ShapeGeometry(new THREE.Shape(pts)).rotateX(-Math.PI / 2);
+  }, []);
+  const ribbon = useMemo(() => {
+    const make = (l0: number, l1: number, y: number) => {
+      const pos: number[] = [];
+      const uv: number[] = [];
+      const idx: number[] = [];
+      const from = -60;
+      const n = Math.round((COAST.to + 90 - from) / 4);
+      for (let i = 0; i <= n; i++) {
+        const s = from + i * 4;
+        for (const l of [l0, l1]) {
+          const p = trackPoint(s, l);
+          pos.push(p.x, y, p.z);
+          uv.push(l / 3, s / 3);
+        }
+        if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    };
+    return { promenade: make(13.6, 22.4, 0.16), median: make(-20.5, -13.6, 0.2), service: make(-32, -20.5, 0.02) };
+  }, []);
+  const paving = useMemo(() => {
+    const t = canvasTexture(128, 128, (c) => {
+      c.fillStyle = "#b8a99b";
+      c.fillRect(0, 0, 128, 128);
+      const r = rng(5);
+      // Fan-shaped cobbles, near enough
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        const v = 150 + r() * 46;
+        c.fillStyle = `rgb(${v + 14},${v - 2},${v - 14})`;
+        c.beginPath();
+        c.arc(x * 16 + (y % 2) * 8, y * 16 + 8, 7.2, 0, 7);
+        c.fill();
+      }
+    });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  }, []);
+  const seawall = useMemo(() => {
+    const parts: THREE.BufferGeometry[] = [];
+    for (let s = -70; s < COAST.to + 110; s += 4) {
+      const p = trackPoint(s + 2, 23);
+      parts.push(box(1.1, 3.6, 4.5, p.x, -0.95, p.z, "#c9bba9", p.heading));
+    }
+    return merge(parts);
+  }, []);
+  const tetra = useMemo(() => merge([0, 1, 2, 3].map((i) => {
+    const d = new THREE.Vector3([1, -1, -1, 1][i]!, [1, 1, -1, -1][i]!, [1, -1, 1, -1][i]!).normalize().multiplyScalar(1.15);
+    return rod([0, 0, 0], [d.x, d.y, d.z], 0.42, 0.28, "#8f8780", 5);
+  })), []);
+  const tetras = useMemo(() => {
+    const r = rng(3);
+    const out: Place[] = [];
+    for (let s = -60; s < COAST.to + 90; s += 3.1) for (let j = 0; j < 2; j++) {
+      const p = trackPoint(s + r(), 25.2 + j * 2.4 + r());
+      out.push({ x: p.x, y: -0.9 - j * 1.1 + r() * 0.4, z: p.z, ry: r() * 6, scale: 1.15 + r() * 0.6 });
+    }
+    return out;
+  }, []);
+  const rock = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), []);
+  return (
+    <>
+      <mesh geometry={land} position-y={-0.06} receiveShadow layers={1}>
+        <meshStandardMaterial color="#3d383c" roughness={0.95} />
+      </mesh>
+      <mesh geometry={ribbon.promenade} receiveShadow layers={1}>
+        <meshStandardMaterial map={paving} roughness={0.6} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh geometry={ribbon.median} receiveShadow layers={1}>
+        <meshStandardMaterial color="#34502f" roughness={1} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh geometry={ribbon.service} receiveShadow layers={1}>
+        <meshStandardMaterial color="#26252b" roughness={0.45} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh geometry={seawall} material={rock} />
+      <Instances geometry={tetra} material={rock} places={tetras} layer={1} />
+    </>
+  );
+}

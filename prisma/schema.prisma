@@ -1,0 +1,87 @@
+// SQLite for zero-config local dev. For PostgreSQL: change provider below, set
+// DATABASE_URL, delete prisma/migrations and run `npx prisma migrate dev --name init`.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String
+  /// lowercased username; uniqueness is case-insensitive on every database
+  usernameKey  String   @unique
+  /// null for guests
+  passwordHash String?
+  /// seeded rival, shown with a "House" tag
+  isHouse      Boolean  @default(false)
+  selectedCar  String   @default("malabar")
+  races        Int      @default(0)
+  wins         Int      @default(0)
+  podiums      Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  garage  GarageCar[]
+  laps    LapRecord[]
+  results RaceResult[]
+
+  @@index([wins])
+}
+
+/// A car the player owns, with the livery they last chose for it.
+model GarageCar {
+  userId     String
+  carId      String
+  livery     Int      @default(0)
+  unlockedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, carId])
+}
+
+model LapRecord {
+  id        String   @id @default(cuid())
+  userId    String
+  trackId   String
+  carId     String
+  lapMs     Int
+  sector1Ms Int
+  sector2Ms Int
+  sector3Ms Int
+  /// "solo" or "race"
+  mode      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([trackId, lapMs])
+  @@index([userId, trackId, lapMs])
+}
+
+model Race {
+  id         String       @id @default(cuid())
+  roomCode   String
+  trackId    String
+  laps       Int
+  startedAt  DateTime
+  finishedAt DateTime
+  results    RaceResult[]
+}
+
+model RaceResult {
+  id        String  @id @default(cuid())
+  raceId    String
+  userId    String
+  carId     String
+  position  Int
+  totalMs   Int?
+  bestLapMs Int?
+  dnf       Boolean @default(false)
+  race      Race    @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([raceId])
+}

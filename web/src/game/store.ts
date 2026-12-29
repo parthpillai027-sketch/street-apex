@@ -1,0 +1,87 @@
+"use client";
+import { create } from "zustand";
+import type { CarId, LapTime, RoomSnapshot, TimeOfDay } from "@apex/shared";
+import type { Profile } from "@/lib/api-types";
+
+export type Screen = "menu" | "garage" | "leaderboard" | "multiplayer" | "solo" | "race" | "podium";
+export type Quality = "low" | "medium" | "high";
+export type Toast = { id: number; text: string; tone: "info" | "good" | "bad" };
+
+interface GameState {
+  ready: boolean;
+  profile: Profile | null;
+  profileLoaded: boolean;
+  screen: Screen;
+  carId: CarId;
+  livery: number;
+  timeOfDay: TimeOfDay;
+  quality: Quality;
+  autoQuality: boolean;
+  camera: "chase" | "cockpit";
+  muted: boolean;
+  paused: boolean;
+  authOpen: boolean;
+  /** bumps to restart a solo run from the grid */
+  runId: number;
+  room: RoomSnapshot | null;
+  playerId: string | null;
+  netStatus: "offline" | "connecting" | "online" | "reconnecting";
+  soloLaps: LapTime[];
+  toasts: Toast[];
+  set: (patch: Partial<GameState>) => void;
+  toast: (text: string, tone?: Toast["tone"]) => void;
+}
+
+let toastId = 0;
+
+export const useGame = create<GameState>((set, get) => ({
+  ready: false,
+  profile: null,
+  profileLoaded: false,
+  screen: "menu",
+  carId: "malabar",
+  livery: 0,
+  timeOfDay: "dusk",
+  quality: "high",
+  autoQuality: true,
+  camera: "chase",
+  muted: false,
+  paused: false,
+  authOpen: false,
+  runId: 0,
+  room: null,
+  playerId: null,
+  netStatus: "offline",
+  soloLaps: [],
+  toasts: [],
+  set,
+  toast: (text, tone = "info") => {
+    const id = ++toastId;
+    set({ toasts: [...get().toasts.slice(-2), { id, text, tone }] });
+    setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), 4200);
+  },
+}));
+
+const PREFS = "apex-prefs";
+export function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS) ?? "{}") as Partial<GameState>;
+    const s = useGame.getState();
+    s.set({
+      timeOfDay: p.timeOfDay ?? s.timeOfDay,
+      camera: p.camera ?? s.camera,
+      muted: p.muted ?? s.muted,
+      ...(p.autoQuality === false && p.quality ? { quality: p.quality, autoQuality: false } : {}),
+    });
+  } catch {
+    // Private mode or corrupt prefs: defaults are fine.
+  }
+  return useGame.subscribe((s, prev) => {
+    // The room owner's time of day is not this player's preference.
+    if (s.room || (s.timeOfDay === prev.timeOfDay && s.camera === prev.camera && s.muted === prev.muted && s.quality === prev.quality && s.autoQuality === prev.autoQuality)) return;
+    const { timeOfDay, camera, muted, quality, autoQuality } = s;
+    try {
+      localStorage.setItem(PREFS, JSON.stringify({ timeOfDay, camera, muted, quality, autoQuality }));
+    } catch {}
+  });
+}

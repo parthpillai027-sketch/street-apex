@@ -1,0 +1,45 @@
+{
+  "name": "street-apex",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aamchi Mumbai: Street Apex - browser street racing on Marine Drive",
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "setup": "node scripts/setup-env.mjs && prisma generate && prisma migrate deploy && prisma db seed",
+    "dev": "concurrently -k -n web,server -c yellow,cyan \"npm run dev -w web\" \"npm run dev -w server\"",
+    "dev:web": "npm run dev -w web",
+    "dev:server": "npm run dev -w server",
+    "build": "prisma generate && npm run build -w web",
+    "start": "concurrently -k -n web,server -c yellow,cyan \"npm run start -w web\" \"npm run start -w server\"",
+    "start:web": "npm run start -w web",
+    "start:server": "npm run start -w server",
+    "typecheck": "tsc -p shared && tsc -p server && npm run typecheck -w web",
+    "test": "tsx --test shared/test/*.test.ts server/test/*.test.ts",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:reset": "prisma migrate reset --force",
+    "db:studio": "prisma studio"
+  },
+  "devDependencies": {
+    "@apex/shared": "1.0.0",
+    "@types/node": "22.20.8",
+    "concurrently": "10.1.0",
+    "prisma": "6.19.3",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3"
+  },
+  "overrides": {
+    "@types/three": "0.182.0"
+  }
+}

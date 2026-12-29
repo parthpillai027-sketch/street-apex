@@ -1,0 +1,36 @@
+{
+  "name": "@apex/web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/saira": "6.0.1",
+    "@fontsource/yatra-one": "6.0.0",
+    "@prisma/client": "6.19.3",
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.2",
+    "@react-three/postprocessing": "3.2.3",
+    "bcryptjs": "3.0.3",
+    "jose": "6.3.1",
+    "lucide-react": "1.96.0",
+    "next": "16.5.3",
+    "postprocessing": "6.39.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "socket.io-client": "4.8.4",
+    "three": "0.182.0",
+    "zustand": "5.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.182.0",
+    "tailwindcss": "4.3.5"
+  }
+}

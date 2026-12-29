@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@theme {
+  /* Landscape phones (~640px and up) get the side-panel layout */
+  --breakpoint-md: 40rem;
+  /* Kaali-peeli yellow on monsoon-night ink, with the sodium and sea of Marine Drive */
+  --color-taxi: #ffc61a;
+  --color-ink: #140d1c;
+  --color-smoke: #1d1427;
+  --color-bone: #fff4e2;
+  --color-haze: #c9b8c8;
+  --color-ember: #ff6a3d;
+  --color-sea: #2fd3c0;
+  --color-violet: #b98aff;
+  --font-ui: "Saira Variable", "Saira", system-ui, sans-serif;
+  --font-sign: "Yatra One", "Saira Variable", serif;
+}
+
+@layer base {
+  html, body { height: 100%; overflow: hidden; background: var(--color-ink); }
+  body {
+    font-family: var(--font-ui);
+    color: var(--color-bone);
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  input { user-select: text; -webkit-user-select: text; }
+  :focus-visible { outline: 2px solid var(--color-taxi); outline-offset: 3px; }
+  ::selection { background: var(--color-taxi); color: var(--color-ink); }
+}
+
+@layer components {
+  /* Frosted panel: dark smoked glass with a lit top edge */
+  .glass {
+    background: linear-gradient(180deg, rgb(46 30 58 / 0.52), rgb(20 13 28 / 0.62));
+    backdrop-filter: blur(18px) saturate(1.35);
+    border: 1px solid rgb(255 236 214 / 0.13);
+    box-shadow: inset 0 1px 0 rgb(255 240 220 / 0.16), 0 18px 50px -18px rgb(8 3 14 / 0.75);
+    border-radius: 18px;
+  }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem;
+    min-height: 46px; padding: 0 1.25rem; border-radius: 12px;
+    font-weight: 650; font-stretch: 88%; letter-spacing: 0.01em; font-size: 1rem;
+    transition: background-color 0.16s, border-color 0.16s, transform 0.16s, opacity 0.16s;
+  }
+  .btn:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
+  .btn:disabled { opacity: 0.45; }
+  .btn-primary { background: var(--color-taxi); color: var(--color-ink); }
+  .btn-primary:hover:not(:disabled) { background: #ffd554; }
+  .btn-glass {
+    background: rgb(24 14 34 / 0.42); border: 1px solid rgb(255 236 214 / 0.2); color: var(--color-bone);
+  }
+  .btn-glass:hover:not(:disabled) { background: rgb(70 48 84 / 0.6); border-color: rgb(255 236 214 / 0.32); }
+  .field {
+    width: 100%; min-height: 46px; padding: 0 1rem; border-radius: 12px; font-weight: 500;
+    background: rgb(10 5 16 / 0.5); border: 1px solid rgb(255 236 214 / 0.18); color: var(--color-bone);
+  }
+  .field::placeholder { color: rgb(201 184 200 / 0.7); }
+  .field:focus { outline: 2px solid var(--color-taxi); outline-offset: 0; }
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+  .cond { font-stretch: 75%; }
+  /* The checker strip off a Padmini taxi door */
+  .taxi-strip {
+    height: 10px;
+    background: conic-gradient(var(--color-taxi) 25%, #17120c 0 50%, var(--color-taxi) 0 75%, #17120c 0) 0 0 / 10px 10px;
+  }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes pop { 0% { opacity: 0; transform: scale(1.7); } 25% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(0.92); } }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+.rise { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.pop { animation: pop 0.98s ease-out forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .pop { animation: none; }
+}
+
+@custom-variant short (@media (max-height: 560px) and (min-width: 640px));
